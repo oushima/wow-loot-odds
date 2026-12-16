@@ -2,11 +2,11 @@ export type Plan = { item: string, rate: number, runs: number, weeks: number }
 export type Draft = { [K in keyof Plan]: string }
 
 export const mounts = [
-  { id: '50818', name: "Invincible’s Reins", zone: 'Icecrown Citadel', boss: 'The Lich King, 25-player Heroic', rate: 0.77 },
-  { id: '32458', name: "Ashes of Al’ar", zone: 'Tempest Keep', boss: 'Kael’thas Sunstrider, The Eye', rate: 1.7 },
-  { id: '45693', name: "Mimiron’s Head", zone: 'Ulduar', boss: 'Yogg-Saron, no Keepers assisting', rate: 0.98 },
-  { id: '49636', name: 'Reins of the Onyxian Drake', zone: 'Onyxia’s Lair', boss: 'Onyxia, 10 or 25 players', rate: 1.45 },
-  { id: '32768', name: 'Reins of the Raven Lord', zone: 'Sethekk Halls', boss: 'Anzu, Heroic', rate: 1.61 },
+  { id: '50818', name: 'Invincible’s Reins', key: 'j1636', instance: 'Icecrown Citadel', boss: 'The Lich King', modes: ['25-player Heroic'], rate: 0.77 },
+  { id: '32458', name: 'Ashes of Al’ar', key: 'j1576', instance: 'Tempest Keep, The Eye', boss: 'Kael’thas Sunstrider', modes: ['25-player Normal'], rate: 1.7 },
+  { id: '45693', name: 'Mimiron’s Head', key: 'j1649', instance: 'Ulduar', boss: 'Yogg-Saron', modes: ['Normal, no Keepers assisting'], rate: 0.98 },
+  { id: '49636', name: 'Reins of the Onyxian Drake', key: 'j1651', instance: 'Onyxia’s Lair', boss: 'Onyxia', modes: ['10-player Normal', '25-player Normal'], rate: 1.45 },
+  { id: '32768', name: 'Reins of the Raven Lord', key: 'j542', instance: 'Sethekk Halls', boss: 'Anzu', modes: ['Heroic'], rate: 1.61 },
 ]
 export const defaultPlan: Plan = { item: mounts[0].id, rate: mounts[0].rate, runs: 5, weeks: 40 }
 export const maxCount = 99999

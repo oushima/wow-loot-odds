@@ -6,12 +6,13 @@
     "dev": "vite --host localhost",
     "dev:lan": "vite --host 0.0.0.0",
     "build": "vite build",
-    "catalog": "python3 scripts/catalog.py",
+    "catalog": "python3 scripts/catalog.py && python3 scripts/drops.py",
+    "drops": "python3 scripts/drops.py",
     "preview": "vite preview",
     "lint": "eslint . --max-warnings 0 && vue-tsc --noEmit",
     "test": "tsx --test tests/*.test.ts",
     "test:browser": "node tests/browser.mjs",
-    "check": "npm run lint && npm test && npm run build && npm run test:browser"
+    "check": "npm run lint && npm test && npm run build && npm run test:browser && node scripts/readme.mjs"
   },
   "dependencies": {
     "@fontsource-variable/source-sans-3": "5.3.2",

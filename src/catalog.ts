@@ -1,5 +1,6 @@
 import versions from './data/versions.json'
 import { mounts, parseRate } from './odds'
+import type { Encounter } from './sources'
 
 export const editions = {
   retail: 'Retail',
@@ -25,6 +26,7 @@ export type Item = {
   quality: number
   group: string
   edition: Edition
+  encounters?: Encounter[]
 }
 
 export type Query = { edition: Edition, term: string, group: string, page: number }
@@ -77,7 +79,7 @@ export function estimate(tooltip: string) {
   return value && value < 100 ? value : null
 }
 
-export async function lookupRate(item: Item, signal: AbortSignal) {
+export async function lookupTooltip(item: Item, signal: AbortSignal) {
   const path = paths[item.edition]
   if (path === null) return null
   const response = await fetch('https://nether.wowhead.com/' + path + 'tooltip/item/' + item.id, {
@@ -85,5 +87,5 @@ export async function lookupRate(item: Item, signal: AbortSignal) {
   })
   if (!response.ok) throw new Error('Tooltip unavailable')
   const data = await response.json()
-  return typeof data.tooltip === 'string' ? estimate(data.tooltip) : null
+  return typeof data.tooltip === 'string' ? data.tooltip : null
 }

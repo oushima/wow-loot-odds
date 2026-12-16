@@ -1,5 +1,6 @@
 <script setup lang="ts" vapor>
 const paths = {
+  down: 'm6 9 6 6 6-6',
   left: 'm15 6-6 6 6 6',
   right: 'm9 6 6 6-6 6',
   info: 'M12 22a10 10 0 1 0 0-20 10 10 0 0 0 0 20Zm0-6v-5m0-4v.4',

@@ -1,5 +1,6 @@
 <script setup lang="ts" vapor>
 import { computed, onMounted, ref, watch } from 'vue'
+import BaseIcon from './BaseIcon.vue'
 import { editions, fallbackIcon, groups, imageUrl, itemKey, pageSize, parseLink, versions, type Edition, type Item, type SearchResult } from './catalog'
 import { count } from './odds'
 import { requestPage } from './library'
@@ -57,13 +58,19 @@ function first() {
 <template>
   <div class="picker">
     <div class="filters">
-      <select aria-label="Game version" v-model="edition">
-        <option v-for="(label, key) in editions" :key="key" :value="key">{{ label }}</option>
-      </select>
-      <select aria-label="Item type" v-model="group">
-        <option value="">All items</option>
-        <option v-for="[key, label] in types" :key="key" :value="key">{{ label }}</option>
-      </select>
+      <div>
+        <select aria-label="Game version" v-model="edition">
+          <option v-for="(label, key) in editions" :key="key" :value="key">{{ label }}</option>
+        </select>
+        <BaseIcon name="down" />
+      </div>
+      <div>
+        <select aria-label="Item type" v-model="group">
+          <option value="">All items</option>
+          <option v-for="[key, label] in types" :key="key" :value="key">{{ label }}</option>
+        </select>
+        <BaseIcon name="down" />
+      </div>
     </div>
     <input ref="input" type="search" class="find inset" :value="term" placeholder="Item name, ID or Wowhead link"
       aria-label="Search items" maxlength="256" autocomplete="off" spellcheck="false" autofocus

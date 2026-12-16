@@ -12,3 +12,4 @@ dist/
 output/
 .playwright-cli/
 *.tsbuildinfo
+__pycache__/

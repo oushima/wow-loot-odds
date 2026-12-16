@@ -16,7 +16,28 @@ The [builder](../scripts/catalog.py) joins ItemSparse to Item. It uses ItemModif
 
 Run `npm run catalog` with Python 3 and curl to regenerate the compressed files in `src/data/`. To refresh, update the build numbers and listfile release in the script. Check changes to the counts, run `npm run check` and commit the updated source and generated `docs/` files.
 
-Search runs locally in a worker. Icons load from Blizzard or Wowhead. Selecting an item queries that edition’s Wowhead tooltip for an explicit drop chance, except for the five saved Retail rates below and Titan Reforged, which has no matching tooltip service here. A missing estimate stays blank. Shared plans retain the rate entered by the sender.
+Search, source selection and probability calculations run locally in the browser. Icons load from Blizzard or Wowhead. If the selected item has no saved estimate, the calculator can request its edition’s public Wowhead tooltip. It sends the item ID and edition without the farm plan. An unknown rate stays blank.
+
+## Encounter data
+
+The compressed files in `src/data/drops/` cover 30,650 item and edition combinations with 37,339 encounter records. Of these combinations, 379 have two or more saved source estimates. Counts include the same item in different editions. These files are static. Run `npm run drops` to rebuild them using [the import script](../scripts/drops.py). The site never runs Python.
+
+| Edition | Items with a listed encounter | Encounter records | Saved source rates in the index |
+| --- | ---: | ---: | ---: |
+| Retail | 18,858 | 23,192 | 11 |
+| Classic Era | 1,583 | 1,892 | 1,836 |
+| Burning Crusade Classic | 2,944 | 3,684 | 1,506 |
+| Mists of Pandaria Classic | 7,265 | 8,571 | 3 |
+
+Retail and Mists use the client [Encounter Journal items](https://wago.tools/db2/JournalEncounterItem), [bosses](https://wago.tools/db2/JournalEncounter), [instances](https://wago.tools/db2/JournalInstance) and [item difficulties](https://wago.tools/db2/JournalItemXDifficulty). The builder intersects item, encounter and map difficulty IDs. It includes Timewalking only where listed for the item and excludes separate Mythic Keystone end chests. Some seasonal or special eligibility conditions are absent from game data. Titan Reforged has no verified encounter table here.
+
+Classic Era and Burning Crusade use [AtlasLoot Revival](https://github.com/Sukecz/AtlasLoot-Revival/tree/00c2033de9176ebb72e3978f9494cae027a75289/AtlasLootRevival/Data) under its [MIT license](../public/licenses/atlasloot-revival.txt). Only boss, rare and event loot with the applicable edition and difficulty enters the index. The import skips quest requirements, trash lists, unverified percentages and apparent guarantees. An Era rate never fills a Burning Crusade entry.
+
+Retail boss samples are the observed drops divided by recorded kills from [Rejuvenating Gem](https://www.wowhead.com/item=19395/rejuvenating-gem), [Alliance Grand Black War Mammoth](https://www.wowhead.com/item=43959/reins-of-the-grand-black-war-mammoth) and [Horde Grand Black War Mammoth](https://www.wowhead.com/item=44083/reins-of-the-grand-black-war-mammoth). Mists has separate [Gem observations](https://www.wowhead.com/mop-classic/item=19395/rejuvenating-gem). The source picker shows the sample counts. Rates may reflect different patches or group sizes.
+
+The Mists journal omits some older raids. Additional entries cover [Nefarian](https://www.wowhead.com/mop-classic/item=19364/ashkandi-greatsword-of-the-brotherhood), [Kael’thas](https://www.wowhead.com/mop-classic/item=32458/ashes-of-alar), [Onyxia](https://www.wowhead.com/mop-classic/item=49636/reins-of-the-onyxian-drake) and the two mounts whose [rates Blizzard reduced after Wrath](https://worldofwarcraft.blizzard.com/en-us/news/24064846/). Invincible and Mimiron’s Head require manual rates in Mists because historical observations can include the earlier guaranteed drops.
+
+A tooltip rate can fill a single matching boss. For multiple difficulties without a breakdown, the calculator labels the estimate as combined and leaves the individual rates blank. Shared plans keep the source and the sender’s rate, including manual edits. Players competing for loot should use their own chance of getting the item.
 
 ## Retail mount estimates
 

@@ -110,12 +110,35 @@ main.frame { padding: 0 15px 17px; animation: reveal .32s ease-out; }
 .settings, .results { min-width: 0; position: relative; }
 .settings::before, .results::before { inset: -8px; border-width: 20px; border-image-width: 20px; }
 .settings {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-content: space-between;
   background: linear-gradient(#06030035, #03010025), url('./art/leather.webp') center / 100% 100%;
   justify-content: space-between; gap: 18px;
   padding: 26px 24px;
   text-shadow: 1px 1px 2px var(--black);
 }
 .field-label { font: 700 18px/1.2 var(--display); color: var(--gold); margin-bottom: 8px; }
+.settings > div:not(.quantity) { grid-column: 1 / -1; }
+.quantity .field-label { font-size: 16px; gap: 4px; }
+.origin { font-size: 16px; }
+.origin .field-label { margin-bottom: 5px; }
+.choose-source {
+  display: flex; align-items: center; gap: 2px; padding: 5px 0; margin: -5px 0;
+  font: 600 16px/1 var(--body); color: var(--ivory);
+}
+.choose-source:hover { color: var(--gold); }
+.choose-source svg { color: var(--gold); }
+.encounter { display: grid; min-width: 0; color: var(--muted); line-height: 1.25; overflow-wrap: anywhere; }
+.encounter strong { font-size: 17px; color: var(--text); }
+.encounter small { margin-top: 4px; }
+.source-list { background: #070604b0; }
+.source-list p { padding: 12px; }
+.source-list button { border-top: 1px solid #82776277; padding: 14px; }
+.source-list button:focus-visible { outline-offset: -2px; }
+.rate-choice { color: var(--gold); text-align: right; white-space: nowrap; font-size: 17px; }
+.rate-choice small { display: block; color: var(--ivory); }
+.source-list .muted { font-size: 14px; border-top: 1px solid #82776277; }
 .edition { color: var(--muted); font: 500 15px/1.2 var(--body); text-align: right; }
 .item { padding: 10px 12px; gap: 12px; line-height: 1.15; }
 .item:hover:not(:disabled), .item[aria-pressed=true] { box-shadow: inset 0 0 13px #faaf3e61; background-color: #64431f8a; }
@@ -145,8 +168,8 @@ input:not([type=checkbox]) { min-width: 0; height: 40px; padding: 0 12px; font-s
 .info svg { width: 17px; height: 17px; }
 .error,.notice { color: #ff9985; margin-top: 7px; font-size: 15px; animation: reveal .18s ease-out; }
 .notice { color: var(--muted); }
-.stepper { grid-template-columns: 44px minmax(0,1fr) 44px; }
-.stepper input { text-align: center; }
+.stepper { grid-template-columns: 34px minmax(0,1fr) 34px; }
+.stepper input:not([type=checkbox]) { text-align: center; padding-inline: 0; }
 .stepper button { background: center / 32px no-repeat; }
 .stepper .minus { background-image: url('./art/minus.webp'); }
 .stepper .plus { background-image: url('./art/plus.webp'); }
@@ -241,7 +264,12 @@ body:has(dialog[open]) { overflow: hidden; }
   border: 2px ridge #837a69; border-radius: 2px;
   font-size: 16px; height: 38px; width: 100%; color: var(--text); padding-inline: 8px;
 }
-.filters select { color: var(--gold); }
+.filters > div { position: relative; min-width: 0; }
+.filters select { appearance: none; color: var(--gold); padding-inline: 11px 36px; text-overflow: ellipsis; }
+.filters svg {
+  width: 18px; height: 18px; position: absolute; right: 12px; top: 50%;
+  transform: translateY(-50%); pointer-events: none; color: var(--gold);
+}
 input.find { background: url('./art/search.webp') 10px center / 20px no-repeat #090705; margin-top: 12px; padding-left: 38px; }
 input::placeholder { color: #bfb9ad; }
 .search-status { display: flex; justify-content: space-between; font-size: 14px; margin-block: 9px; color: var(--muted); text-shadow: 1px 1px 1px #000; }
@@ -330,7 +358,6 @@ input::placeholder { color: #bfb9ad; }
   .title .guide-button { min-width: 34px; min-height: 33px; padding: 0; font-size: 18px; right: 7px; }
   .calculator { grid-template-columns: minmax(0, 1fr); gap: 9px; }
   .settings { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px 16px; padding: 17px 20px; }
-  .settings > div:nth-child(-n+2), .actions { grid-column: 1 / -1; }
   .settings .item { padding: 7px 10px; }
   .item strong { font-size: 17px; }
   .item-icon { width: 42px; height: 42px; }
@@ -390,6 +417,8 @@ input::placeholder { color: #bfb9ad; }
 }
 @media (max-width: 380px) {
   .settings { padding-inline: 10px; }
+  .quantity .field-label { font-size: 14px; }
+  .filters select { padding-inline: 7px 30px; }
   .field-label { font-size: 14px; }
   .stepper { grid-template-columns: 26px minmax(0,1fr) 26px; }
   .stepper button { background-size: 24px; }

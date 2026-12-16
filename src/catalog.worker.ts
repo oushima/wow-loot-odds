@@ -3,20 +3,33 @@ import classic from './data/classic.bin?url'
 import tbc from './data/tbc.bin?url'
 import mop from './data/mop.bin?url'
 import titan from './data/titan.bin?url'
+import retailLoot from './data/drops/retail.bin?url'
+import classicLoot from './data/drops/classic.bin?url'
+import tbcLoot from './data/drops/tbc.bin?url'
+import mopLoot from './data/drops/mop.bin?url'
 import { type Edition, type Query } from './catalog'
 import { createIndex } from './search'
 
 const urls = { retail, classic, tbc, mop, titan }
+const loot = { retail: retailLoot, classic: classicLoot, tbc: tbcLoot, mop: mopLoot, titan: null }
 let cache: { edition: Edition, index: Promise<ReturnType<typeof createIndex>>, request: AbortController } | undefined
 let latest = 0
 
-async function load(edition: Edition, signal: AbortSignal) {
-  const response = await fetch(urls[edition], { signal })
+async function decompress(url: string, signal: AbortSignal) {
+  const response = await fetch(url, { signal })
   if (!response.ok || !response.body) throw new Error('Catalog unavailable')
   const stream = response.body.pipeThrough(new DecompressionStream('gzip'))
-  const text = await new Response(stream).text()
+  return new Response(stream).text()
+}
+
+async function load(edition: Edition, signal: AbortSignal) {
+  const source = loot[edition]
+  const [text, drops] = await Promise.all([
+    decompress(urls[edition], signal),
+    source ? decompress(source, signal) : '{}',
+  ])
   signal.throwIfAborted()
-  return createIndex(text)
+  return createIndex(text, JSON.parse(drops))
 }
 
 self.onmessage = async ({ data }: MessageEvent<Query & { serial: number }>) => {

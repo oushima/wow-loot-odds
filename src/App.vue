@@ -2,7 +2,8 @@
 import { computed, nextTick, ref, watch } from 'vue'
 import BaseIcon from './BaseIcon.vue'
 import ItemPicker from './ItemPicker.vue'
-import { editions, fallbackIcon, groups, imageUrl, itemKey, itemLink, lookupRate, preset, type Edition, type Item } from './catalog'
+import { editions, fallbackIcon, groups, imageUrl, itemKey, itemLink, lookupTooltip, preset, type Edition, type Item } from './catalog'
+import { historicalRate, sourceLabel, sourcesFor, type Source } from './sources'
 import { requestPage } from './library'
 import FarmChart from './FarmChart.vue'
 import {
@@ -24,7 +25,17 @@ function initialItem(key: string): Item {
 }
 const selected = ref(initialItem(draft.value.item))
 const known = computed(() => preset(selected.value))
-const suggested = ref<number | null>(known.value?.rate ?? null)
+const sourceKey = new URLSearchParams(location.search).get('source')
+const choices = ref<Source[]>(sourcesFor(selected.value))
+const source = ref<Source | undefined>(choices.value.find(row => row.key === sourceKey) ?? choices.value[0])
+const label = computed(() => {
+  const row = source.value
+  if (row?.rate === undefined || row.rate !== parseRate(draft.value.rate)) return 'Wowhead'
+  if (row.pooled) return 'Combined estimate'
+  return row.credit === 'AtlasLoot' ? 'AtlasLoot estimate' : 'Wowhead estimate'
+})
+const atlasUrl = 'https://github.com/Sukecz/AtlasLoot-Revival#drop-rates'
+const estimateLink = computed(() => label.value === 'AtlasLoot estimate' ? atlasUrl : itemLink(selected.value))
 const rateState = ref<'ready' | 'looking' | 'missing' | 'offline'>('ready')
 const missing = computed(() => !draft.value.rate && rateState.value !== 'ready')
 let lookup: AbortController | undefined
@@ -35,7 +46,10 @@ if (shared && !known.value && shared.item !== 'custom') {
   requestPage({ edition: selected.value.edition, term: selected.value.id, group: '', page: 0 }, response => {
     loadingItem.value = false
     const item = response?.items[0]
-    if (item && draft.value.item === shared.item) selected.value = item
+    if (item && draft.value.item === shared.item) {
+      selected.value = item
+      resolveSources(item, true)
+    }
   })
 }
 const live = ref(true)
@@ -80,7 +94,8 @@ function reset() {
   loadingItem.value = false
   selected.value = initialItem(defaultPlan.item)
   rateState.value = 'ready'
-  suggested.value = defaultPlan.rate
+  choices.value = sourcesFor(selected.value)
+  source.value = choices.value[0]
   draft.value = asDraft(defaultPlan)
   applied.value = defaultPlan
   if (shared) history.replaceState(null, '', location.pathname)
@@ -94,10 +109,14 @@ function calculate() {
 }
 
 const dialog = ref<HTMLDialogElement>()
-const modal = ref<'items' | 'guide' | 'share'>('guide')
-const titles = { items: 'Choose an item', guide: 'How it works', share: 'Share your plan' }
+const modal = ref<'items' | 'guide' | 'share' | 'sources'>('guide')
+const titles = { sources: 'Choose a drop source', items: 'Choose an item', guide: 'How it works', share: 'Share your plan' }
 const linkInput = ref<HTMLInputElement>()
-const shareLink = computed(() => location.origin + location.pathname + '?' + new URLSearchParams(asDraft(applied.value)))
+const shareLink = computed(() => {
+  const params = new URLSearchParams(asDraft(applied.value))
+  if (source.value) params.set('source', source.value.key)
+  return location.origin + location.pathname + '?' + params
+})
 const copyStatus = ref('')
 const pickerSession = ref(0)
 async function show(view: typeof modal.value) {
@@ -121,33 +140,54 @@ function editedRate() {
   rateState.value = 'ready'
 }
 
-async function select(item: Item) {
+function applySource(row?: Source) {
+  source.value = row
+  draft.value.rate = row?.rate === undefined ? '' : String(row.rate)
+  rateState.value = row?.rate === undefined ? 'missing' : 'ready'
+}
+
+function chooseSource(row: Source) {
+  lookup?.abort()
+  applySource(row)
+  dialog.value?.close()
+}
+
+function select(item: Item) {
   lookup?.abort()
   selected.value = item
   draft.value.item = itemKey(item)
-  const rate = preset(item)?.rate
-  suggested.value = rate ?? null
-  draft.value.rate = rate ? String(rate) : ''
-  rateState.value = 'ready'
   dialog.value?.close()
   if (item.id === 'custom') {
+    choices.value = []
+    applySource()
+    rateState.value = 'ready'
     document.querySelector<HTMLInputElement>('#rate')?.focus()
     return
   }
-  if (rate) return
+  resolveSources(item, false)
+}
 
+async function resolveSources(item: Item, restoring: boolean) {
+  function update(tooltip?: string | null) {
+    choices.value = sourcesFor(item, tooltip)
+    const preferred = choices.value.find(row => row.rate !== undefined) ?? choices.value[0]
+    if (restoring) {
+      // A shared rate may be a deliberate override. Keep it even if the estimate changed.
+      source.value = sourceKey ? choices.value.find(row => row.key === sourceKey)
+        : choices.value.length === 1 ? preferred : undefined
+    } else applySource(preferred)
+  }
+  update()
+  if (choices.value.some(row => row.rate !== undefined) || item.edition === 'titan' || historicalRate(item)) return
   // KEEP: an old tooltip must never overwrite a new selection or typed rate. See browser tests.
   const controller = new AbortController()
   lookup = controller
-  rateState.value = 'looking'
+  if (!restoring) rateState.value = 'looking'
   try {
-    const value = await lookupRate(item, AbortSignal.any([controller.signal, AbortSignal.timeout(6000)]))
-    if (controller.signal.aborted) return
-    suggested.value = value
-    rateState.value = value === null ? 'missing' : 'ready'
-    if (value !== null) draft.value.rate = String(value)
+    const html = await lookupTooltip(item, AbortSignal.any([controller.signal, AbortSignal.timeout(6000)]))
+    if (!controller.signal.aborted) update(html)
   } catch {
-    if (!controller.signal.aborted) rateState.value = 'offline'
+    if (!controller.signal.aborted && !restoring) rateState.value = 'offline'
   }
 }
 </script>
@@ -165,7 +205,7 @@ async function select(item: Item) {
       </button>
     </div>
     <div class="calculator grid">
-      <form class="settings flex flex-col" @submit.prevent="calculate">
+      <form class="settings" @submit.prevent="calculate">
         <div>
           <div class="field-label flex items-center justify-between">
             <label id="target" for="choose">Target item</label>
@@ -177,17 +217,32 @@ async function select(item: Item) {
               @error="fallbackIcon">
             <span class="min-w-0 flex-1" id="selected">
               <strong class="block" :class="'quality-' + selected.quality">{{ selected.name }}</strong>
-              <span class="muted block">{{ known?.zone ?? (selected.id === 'custom' ? 'Enter your own rate' : (groups[selected.group] ?? 'Item') + ' #' + selected.id) }}</span>
+              <span class="muted block">{{ selected.id === 'custom' ? 'Enter your own rate' : (groups[selected.group] ?? 'Item') + ' #' + selected.id }}</span>
             </span>
             <span class="search-icon" aria-hidden="true"></span>
           </button>
         </div>
+        <div v-if="selected.id !== 'custom'" class="origin">
+          <div class="field-label flex items-center justify-between">
+            <span>Drop source</span>
+            <button type="button" class="choose-source" aria-haspopup="dialog" aria-label="Choose a drop source"
+              v-if="choices.length > 1 || (choices.length && !source)" @click="show('sources')">
+              {{ choices.length }} {{ choices.length === 1 ? 'option' : 'options' }}<BaseIcon name="down" />
+            </button>
+          </div>
+          <div v-if="source" :key="source.key" class="encounter reveal">
+            <strong>{{ source.boss }}</strong>
+            <span>{{ sourceLabel(source) }}</span>
+          </div>
+          <span v-else class="muted">{{ loadingItem || rateState === 'looking' ? 'Checking sources'
+            : choices.length ? 'Choose the encounter for this plan.' : 'No boss source listed.' }}</span>
+        </div>
         <div>
           <div class="field-label flex items-center justify-between">
             <label for="rate">Drop rate per run</label>
-            <a v-if="selected.id !== 'custom' && itemLink(selected)" class="source inline-flex items-center" :href="itemLink(selected)"
+            <a v-if="selected.id !== 'custom' && estimateLink" class="source inline-flex items-center" :href="estimateLink"
               target="_blank" rel="noopener noreferrer">
-              {{ suggested !== null && parseRate(draft.rate) === suggested ? 'Wowhead estimate' : 'Wowhead' }}<BaseIcon name="external" />
+              {{ label }}<BaseIcon name="external" />
             </a>
           </div>
           <div class="inset rate flex items-center">
@@ -195,10 +250,11 @@ async function select(item: Item) {
               :aria-invalid="!missing && parseRate(draft.rate) === null" aria-describedby="rate-error">
             <span>%</span>
           </div>
-          <p v-if="missing" class="notice" role="status">{{ rateState === 'looking' ? 'Looking up this item.' : rateState === 'offline' ? 'Lookup unavailable. Enter a rate.' : 'No rate listed. Enter your chance per eligible run.' }}</p>
+          <p v-if="missing && historicalRate(selected)" class="notice" role="status">Blizzard reduced this rate after Wrath. Enter a current estimate.</p>
+          <p v-else-if="missing" class="notice" role="status">{{ rateState === 'looking' ? 'Looking up this item.' : rateState === 'offline' ? 'Lookup unavailable. Enter a rate.' : 'No rate listed. Enter your chance per eligible run.' }}</p>
           <p id="rate-error" v-show="!missing && parseRate(draft.rate) === null" class="error" role="alert">Use 0 to 100, with up to 6 decimal places.</p>
         </div>
-        <div v-for="field in fields" :key="field.key">
+        <div v-for="field in fields" :key="field.key" class="quantity">
           <div class="field-label flex items-center gap-2">
             <label :for="field.key">{{ field.label }}</label>
             <button type="button" v-if="field.key === 'runs'" class="info" aria-label="Which runs count?" @click="show('guide')">
@@ -273,10 +329,31 @@ async function select(item: Item) {
         <button aria-label="Close dialog" class="close" @click="dialog?.close()"></button>
       </div>
       <ItemPicker v-if="modal === 'items'" :key="pickerSession" :selected="selected" @choose="select" />
+      <div v-else-if="modal === 'sources'" class="source-list">
+        <p>{{ selected.name }} in {{ editions[selected.edition] }}</p>
+        <button v-for="row in choices" :key="row.key" class="item flex items-center justify-between w-full text-left"
+          :aria-pressed="row.key === source?.key" @click="chooseSource(row)">
+          <span class="encounter">
+            <strong>{{ row.boss }}</strong>
+            <span>{{ sourceLabel(row) }}</span>
+            <small v-if="row.sample">{{ row.sample[0].toLocaleString('en-US') }} drops in {{ row.sample[1].toLocaleString('en-US') }} kills</small>
+          </span>
+          <span class="rate-choice">
+            {{ row.rate === undefined ? 'Enter rate' : row.rate + '%' }}
+            <small v-if="row.pooled">Combined</small>
+          </span>
+        </button>
+        <p class="muted" v-if="choices.some(row => row.pooled)">A combined estimate covers the listed difficulties together. Enter a rate when a separate estimate is unavailable.</p>
+        <p class="muted" v-else-if="choices.some(row => row.rate === undefined)">Choose an encounter and enter your own rate if no estimate is listed.</p>
+      </div>
       <div v-else-if="modal === 'guide'" class="guide">
         <h3>Which runs count?</h3>
         <p>Count only kills that can award you the item. For a weekly raid, five runs can mean one kill each on five eligible characters. Check the difficulty and your <a href="https://us.forums.blizzard.com/en/wow/t/raid-bonus-roll-update/2341990">loot lockouts</a>.</p>
-        <p v-if="known"><b>{{ selected.name }}</b> drops from {{ known.boss }} in {{ known.zone }}. Each character gets one eligible kill {{ selected.id === '32768' ? 'per day' : 'per week' }}.</p>
+        <p v-if="source"><b>{{ source.boss }}</b> in {{ sourceLabel(source) }}.</p>
+        <p v-if="known">Each character gets one eligible kill {{ selected.id === '32768' ? 'per day' : 'per week' }}.</p>
+        <h3>Which drop rate applies?</h3>
+        <p>Choose the encounter and difficulty you plan to run. The calculator uses the selected source’s estimate when available. A combined estimate pools several difficulties. Selecting one of those difficulties clears the field if it has no separate estimate.</p>
+        <p>Rates from Wowhead and <a :href="atlasUrl">AtlasLoot Revival</a> estimate how often loot appears. If other players roll for the item, use your chance of receiving it. <a href="https://github.com/oushima/wow-loot-odds/blob/main/reference/sources.md">Data sources and coverage</a></p>
         <h3>What does the percentage mean?</h3>
         <p>With a fixed chance per eligible run, every roll is independent. A 1% drop has a 63.40% chance across 100 runs. After 100 misses, the next run still has a 1% chance.</p>
         <p>For a rate expressed as a fraction, the chance of at least one drop is <b>1 − (1 − rate)<sup>runs</sup></b>. Each milestone shows the first run and week that reach that chance.</p>
@@ -286,6 +363,7 @@ async function select(item: Item) {
       </div>
       <div v-else class="sharing">
         <p>{{ selected.name }} at {{ applied.rate }}% per run for {{ units(total, 'run') }}.</p>
+        <p v-if="source">{{ source.boss }} in {{ sourceLabel(source) }}</p>
         <label for="share-url">Plan link</label>
         <input ref="linkInput" id="share-url" class="inset w-full" readonly :value="shareLink" @click="linkInput?.select()">
         <button class="game-button primary" @click="copy"><BaseIcon name="link" />Copy link</button>
