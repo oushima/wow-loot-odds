@@ -4,7 +4,7 @@ import vue from 'eslint-plugin-vue'
 import { withVueTs, vueTsConfigs } from '@vue/eslint-config-typescript'
 
 export default withVueTs(
-  { ignores: ['dist/**', 'output/**', '.playwright-cli/**'] },
+  { ignores: ['docs/**', 'dist/**', 'output/**', '.playwright-cli/**'] },
   { ...js.configs.recommended, files: ['**/*.{mjs,js}'], languageOptions: { globals: globals.node } },
   { files: ['tests/browser.mjs'], languageOptions: { globals: globals.browser } },
   vue.configs['flat/essential'],

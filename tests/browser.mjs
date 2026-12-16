@@ -160,7 +160,7 @@ try {
     }
   }
   if (server) {
-    await checker.vnu.check(['--Werror', 'dist/index.html', ...snapshots])
+    await checker.vnu.check(['--Werror', 'docs/index.html', ...snapshots])
     console.log('Nu HTML Checker passed for the production shell and', snapshots.length, 'rendered states')
   }
 } finally {

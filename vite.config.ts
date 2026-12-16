@@ -5,6 +5,6 @@ import tailwindcss from '@tailwindcss/vite'
 export default defineConfig({
   base: './',
   plugins: [vue(), tailwindcss()],
-  server: { watch: { ignored: ['**/output/**'] } },
-  build: { assetsInlineLimit: 0 },
+  server: { watch: { ignored: ['**/output/**', '**/docs/**'] } },
+  build: { assetsInlineLimit: 0, outDir: 'docs' },
 })
