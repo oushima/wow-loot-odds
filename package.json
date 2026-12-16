@@ -6,6 +6,7 @@
     "dev": "vite --host localhost",
     "dev:lan": "vite --host 0.0.0.0",
     "build": "vite build",
+    "catalog": "python3 scripts/catalog.py",
     "preview": "vite preview",
     "lint": "eslint . --max-warnings 0 && vue-tsc --noEmit",
     "test": "tsx --test tests/*.test.ts",
@@ -13,8 +14,8 @@
     "check": "npm run lint && npm test && npm run build && npm run test:browser"
   },
   "dependencies": {
-    "@fontsource-variable/cinzel": "5.3.1",
     "@fontsource-variable/source-sans-3": "5.3.2",
+    "@fontsource/caudex": "5.3.1",
     "vue": "3.6.0-rc.19"
   },
   "devDependencies": {

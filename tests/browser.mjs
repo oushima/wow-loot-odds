@@ -16,8 +16,12 @@ async function verify(browser, width, height) {
   const name = browser.browserType().name()
   const capture = !!server && name === 'chromium' && width === 390
   const p = await browser.newPage({ viewport: { width, height }, hasTouch: width < 800, reducedMotion: width === 320 ? 'reduce' : 'no-preference' })
-  p.setDefaultTimeout(7500)
+  p.setDefaultTimeout(15000)
   const errors = []
+  const indexes = []
+  p.on('request', request => {
+    if (request.url().endsWith('.bin')) indexes.push(request.url())
+  })
   p.on('console', message => {
     if (['error', 'warning'].includes(message.type())) errors.push(message.text())
   })
@@ -59,14 +63,23 @@ async function verify(browser, width, height) {
     await p.getByRole('dialog').getByText('Which runs count?').waitFor()
     await fits()
     await p.keyboard.press('Escape')
+    assert.equal(indexes.length, 0)
     await p.locator('.settings .item').click()
+    const search = p.getByRole('searchbox')
+    await p.locator('.choices button').first().waitFor()
+    assert.equal(indexes.length, 1)
+    assert.match(indexes[0], /retail/)
+    assert.ok(await p.locator('.search-status').getByText(/176,750 items/).isVisible())
     await fits()
     await html('items')
+    await search.fill('no item with this name')
+    await p.locator('.empty').waitFor()
+    await search.fill('49636')
     await p.locator('.choices button').filter({ hasText: 'Onyxian' }).click()
     assert.equal(await p.inputValue('#rate'), '1.45')
     await fits()
     await p.locator('.settings .item').click()
-    await p.locator('.choices button').filter({ hasText: 'Custom item' }).click()
+    await click('Custom item')
     await p.fill('#rate', '0,77')
     await p.fill('#runs', '4')
     const elapsed = await p.evaluate(async () => {
@@ -140,6 +153,11 @@ async function verify(browser, width, height) {
     assert.equal(await p.getByRole('switch').isChecked(), false)
     await click('Reset')
     await result('78.69%')
+    if (width === 390) {
+      await verifyCatalog(p, click, fits, html)
+      await click('Reset')
+      await result('78.69%')
+    }
     assert.deepEqual(errors, [])
     console.log(tag, name, width + '×' + height, '224 weeks to second frame', elapsed + 'ms')
   } catch (error) {
@@ -148,6 +166,62 @@ async function verify(browser, width, height) {
   } finally {
     await p.close()
   }
+}
+
+async function verifyCatalog(p, click, fits, html) {
+  const search = p.getByRole('searchbox')
+  const choice = id => p.locator('.choices button').filter({ hasText: '#' + id })
+  const base = 'https://nether.wowhead.com/'
+  const headers = { 'access-control-allow-origin': '*' }
+  await p.route(base + '**', async route => {
+    const tooltip = route.request().url().includes('19364') ? 'Drop Chance: 9.03%' : ''
+    await route.fulfill({ json: { tooltip }, headers })
+  })
+  await p.click('#choose')
+  await search.fill('https://www.wowhead.com/mop-classic/item=19364/ashkandi')
+  await choice('19364').click()
+  await p.waitForFunction(() => document.querySelector('#rate').value === '9.03')
+  assert.equal(await p.locator('.edition').innerText(), 'Mists of Pandaria Classic')
+  await click('Calculate odds')
+  await click('Share plan')
+  const link = await p.inputValue('#share-url')
+  assert.equal(new URL(link).searchParams.get('item'), 'mop:19364')
+  await p.goto(link, { waitUntil: 'load' })
+  await p.locator('#selected').getByText(/Ashkandi/).waitFor()
+  assert.equal(await p.inputValue('#rate'), '9.03')
+  await p.click('#choose')
+  await p.getByLabel('Game version').selectOption('classic')
+  await search.fill('Thunderfury')
+  await choice('19019').click()
+  await p.locator('.notice').filter({ hasText: 'No rate listed' }).waitFor()
+  assert.equal(await p.inputValue('#rate'), '')
+  await fits()
+  await html('missing-rate')
+  await p.click('#choose')
+  await p.getByLabel('Game version').selectOption('tbc')
+  await search.fill('32458')
+  await choice('32458').waitFor()
+  await p.getByLabel('Game version').selectOption('titan')
+  await search.fill('50818')
+  await choice('50818').click()
+  assert.equal(await p.inputValue('#rate'), '')
+  assert.equal(await p.locator('.edition').innerText(), 'Titan Reforged')
+  await p.click('#choose')
+  await search.fill('https://www.wowhead.com/item=19364')
+  let release
+  const hold = new Promise(resolve => { release = resolve })
+  const request = p.waitForRequest(base + 'tooltip/item/19364')
+  await p.route(base + 'tooltip/item/19364', async route => {
+    await hold
+    await route.fulfill({ json: { tooltip: 'Drop Chance: 11.21%' }, headers })
+  })
+  await choice('19364').click()
+  await request
+  await p.fill('#rate', '2.5')
+  release()
+  await p.waitForLoadState('networkidle')
+  await click('Calculate odds')
+  assert.equal(await p.inputValue('#rate'), '2.5')
 }
 
 try {

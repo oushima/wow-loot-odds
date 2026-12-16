@@ -1,8 +1,26 @@
 # Drop rates and artwork
 
+## Item catalogs
+
+The [Wago build list](https://wago.tools/api/builds) and its DB2 exports provide these English client records, retrieved 16 December 2026. Totals include items that cannot drop, removed items, test data and different items with the same name. The five lists contain 204,636 distinct numeric IDs. An ID can appear in more than one version.
+
+| Edition | Pinned build | Item records |
+| --- | --- | ---: |
+| [Retail](https://wago.tools/db2/ItemSparse?build=12.1.7.71423) | 12.1.7.71423 | 176,750 |
+| [Classic Era](https://wago.tools/db2/ItemSparse?build=1.15.9.71313) | 1.15.9.71313 | 24,442 |
+| [Burning Crusade Classic](https://wago.tools/db2/ItemSparse?build=2.5.6.71321) | 2.5.6.71321 | 30,144 |
+| [Mists of Pandaria Classic](https://wago.tools/db2/ItemSparse?build=5.5.4.71317) | 5.5.4.71317 | 88,766 |
+| [Titan Reforged](https://wago.tools/db2/ItemSparse?build=3.80.2.71312) | 3.80.2.71312 | 46,001 |
+
+The [builder](../scripts/catalog.py) joins ItemSparse to Item. It uses ItemModifiedAppearance and ItemAppearance as secondary icon sources. Classic Era mounts are identified by their ItemEffect spell category, 330. Thirty-five Mists records with empty names appear by ID. The [WoW community listfile](https://github.com/wowdev/wow-listfile/releases/tag/202612160030) maps file IDs to icon filenames. A missing icon uses the game’s question mark.
+
+Run `npm run catalog` with Python 3 and curl to regenerate the compressed files in `src/data/`. To refresh, update the build numbers and listfile release in the script. Check changes to the counts, run `npm run check` and commit the updated source and generated `docs/` files.
+
+Search runs locally in a worker. Icons load from Blizzard or Wowhead. Selecting an item queries that edition’s Wowhead tooltip for an explicit drop chance, except for the five saved Retail rates below and Titan Reforged, which has no matching tooltip service here. A missing estimate stays blank. Shared plans retain the rate entered by the sender.
+
 ## Retail mount estimates
 
-These editable starting values come from the drop lines in Wowhead’s item tooltips, read on 16 December 2026. They reflect community observations. A different game version, difficulty or event can change the odds. The calculator makes no live requests to Wowhead.
+These editable starting values come from the drop lines in Wowhead’s item tooltips, read on 16 December 2026. They reflect community observations. A different game version, difficulty or event can change the odds.
 
 | Item | Eligible encounter | Estimate |
 | --- | --- | ---: |
@@ -18,6 +36,6 @@ Blizzard explains [weekly loot eligibility](https://us.forums.blizzard.com/en/wo
 
 ## Artwork
 
-World of Warcraft, the [site icon](https://worldofwarcraft.blizzard.com/), [panel texture](https://blz-contentstack-images.akamaized.net/v3/assets/blt3452e3b114fab0cd/bltc84f261fbf1df38b/66a95ecef86a4a0858e0ff5b/Pane-dirtLight.jpg) and in-game item icons belong to Blizzard Entertainment. The item icons come from Wowhead’s image CDN. The landscape and treasure chest are original AI-generated illustrations for this fan calculator. This project is unaffiliated with Blizzard.
+World of Warcraft and its artwork belong to Blizzard Entertainment. The [Wrath 3.3.5 interface](https://github.com/s0h2x/WoTLK-3.3.5-UI-Source/tree/9b46c3a60af7d81d31ab39d6810cea2a33c49650/Interface) supplies the game logo, quest-log book and parchment, dragon and gryphon ornaments, dialog borders and controls. The stone tile comes from the [Classic UI](https://github.com/Gethe/wow-ui-textures/tree/classic/FrameGeneral). The background is a still of the [Dark Portal login scene](https://steamcommunity.com/sharedfiles/filedetails/?id=1723782545). This fan calculator is unaffiliated with Blizzard.
 
-[Cinzel](https://fontsource.org/fonts/cinzel) and [Source Sans 3](https://fontsource.org/fonts/source-sans-3) are distributed under the SIL Open Font License. The GitHub mark comes from [Simple Icons](https://github.com/simple-icons/simple-icons/blob/develop/icons/github.svg). Third-party artwork and trademarks remain subject to their own terms.
+[Caudex](https://fontsource.org/fonts/caudex) and [Source Sans 3](https://fontsource.org/fonts/source-sans-3) are distributed under the SIL Open Font License. Third-party artwork and trademarks remain subject to their own terms.

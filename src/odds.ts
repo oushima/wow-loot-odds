@@ -8,8 +8,6 @@ export const mounts = [
   { id: '49636', name: 'Reins of the Onyxian Drake', zone: 'Onyxia’s Lair', boss: 'Onyxia, 10 or 25 players', rate: 1.45 },
   { id: '32768', name: 'Reins of the Raven Lord', zone: 'Sethekk Halls', boss: 'Anzu, Heroic', rate: 1.61 },
 ]
-export const custom = { id: 'custom', name: 'Custom item', zone: 'Enter your own rate', boss: '', rate: 1 }
-export const items = [...mounts, custom]
 export const defaultPlan: Plan = { item: mounts[0].id, rate: mounts[0].rate, runs: 5, weeks: 40 }
 export const maxCount = 99999
 export const targets = [50, 75, 90, 99]
@@ -34,7 +32,7 @@ export function parsePlan({ item, rate, runs, weeks }: Draft): Plan | null {
   const p = parseRate(rate)
   const r = parseCount(runs)
   const w = parseCount(weeks)
-  if (p === null || !r || !w || !items.some(entry => entry.id === item)) return null
+  if (p === null || !r || !w || !/^(?:custom|(?:(?:classic|tbc|mop|titan):)?[1-9]\d{0,7})$/.test(item)) return null
   return { item, rate: p, runs: r, weeks: w }
 }
 

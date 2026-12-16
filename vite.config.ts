@@ -6,5 +6,5 @@ export default defineConfig({
   base: './',
   plugins: [vue(), tailwindcss()],
   server: { watch: { ignored: ['**/output/**', '**/docs/**'] } },
-  build: { assetsInlineLimit: 0, outDir: 'docs' },
+  build: { assetsInlineLimit: 3200, outDir: 'docs' },
 })

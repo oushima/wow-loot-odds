@@ -1,1 +1,2 @@
 docs/** linguist-generated=true -diff
+src/data/*.bin linguist-generated=true -diff
