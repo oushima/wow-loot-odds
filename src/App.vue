@@ -1,5 +1,7 @@
 <script setup lang="ts" vapor>
-import { computed, nextTick, ref, watch } from 'vue'
+import { computed, nextTick, ref, shallowRef, watch } from 'vue'
+import PlanBook from './PlanBook.vue'
+import { forgetLast, type LoadedPlan, type SavedPlan, type Snapshot } from './plans'
 import BaseIcon from './BaseIcon.vue'
 import ItemPicker from './ItemPicker.vue'
 import { editions, fallbackIcon, groups, imageUrl, itemKey, itemLink, lookupTooltip, preset, type Edition, type Item } from './catalog'
@@ -14,11 +16,17 @@ import {
   totalAttempts, units, weeklyPercent, type Kill, type Schedule,
 } from './odds'
 
+const { remembered } = defineProps<{ remembered: LoadedPlan | null }>()
 const shared = scheduleFromLink(location.search)
-const initial = shared ?? defaultPlan
-const draft = ref('kills' in initial
-  ? { item: initial.item, rate: '', runs: '1', weeks: String(initial.weeks), characters: String(initial.characters) }
-  : asDraft(initial))
+const active = shallowRef<SavedPlan | undefined>(remembered?.saved)
+let resumeName = active.value?.name
+const initial = shared ?? remembered?.schedule ?? defaultPlan
+function editPlan(plan: Schedule) {
+  return 'kills' in plan
+    ? { item: plan.item, rate: '', runs: '1', weeks: String(plan.weeks), characters: String(plan.characters) }
+    : asDraft(plan)
+}
+const draft = ref(editPlan(initial))
 const applied = ref<Schedule>(initial)
 const kills = ref<Kill[]>('kills' in initial ? initial.kills : [])
 const multi = computed(() => kills.value.length > 1)
@@ -41,11 +49,12 @@ function initialItem(key: string): Item {
     quality: builtIn ? 4 : 1, group: builtIn ? 'mount' : '', icon: '', edition: version as Edition,
   }
 }
-const selected = ref(initialItem(draft.value.item))
+const selected = ref(remembered?.saved.item ?? initialItem(draft.value.item))
 const known = computed(() => preset(selected.value))
 const sourceKey = new URLSearchParams(location.search).get('source')
-const choices = ref<Source[]>(sourcesFor(selected.value))
-const source = ref<Source | undefined>(choices.value.find(row => row.key === sourceKey) ?? choices.value[0])
+const choices = ref<Source[]>(remembered?.saved.choices ?? sourcesFor(selected.value))
+const source = ref<Source | undefined>(remembered ? remembered.source
+  : choices.value.find(row => row.key === sourceKey) ?? choices.value[0])
 const selectedRows = computed(() => {
   const sources = matchSources(choices.value, kills.value.map(row => row.key), selected.value.edition)
   return sources?.map((row, i) => ({ ...row, count: kills.value[i].runs, rate: kills.value[i].rate })) ?? []
@@ -105,8 +114,34 @@ const milestones = computed(() => targets.map(target => {
   return { target, runs, weeks: Math.ceil(runs / odds.value.attempts) }
 }))
 
-function reset() {
+const notice = ref('')
+let noticeTimer: ReturnType<typeof setTimeout>
+function notify(message: string) {
+  clearTimeout(noticeTimer)
+  notice.value = message
+  noticeTimer = setTimeout(() => { notice.value = '' }, 3000)
+}
+
+const resetting = ref(false)
+async function reset() {
+  if (resetting.value) return
   lookup?.abort()
+  clearTimeout(noticeTimer)
+  notice.value = ''
+  // KEEP: Chromium could restore the old plan on immediate reload. Commit the
+  // resume change before showing defaults. See the reset/reload browser check.
+  if (resumeName) {
+    resetting.value = true
+    try {
+      await forgetLast(resumeName)
+      resumeName = undefined
+    } catch {
+      notify('Reset for this visit only. The browser could not clear the starting plan.')
+    } finally {
+      resetting.value = false
+    }
+  }
+  active.value = undefined
   loadingItem.value = false
   invalidSources.value = false
   kills.value = []
@@ -123,8 +158,39 @@ function calculate() {
 }
 
 const dialog = ref<HTMLDialogElement>()
-const modal = ref<'items' | 'guide' | 'share' | 'sources'>('guide')
-const titles = { sources: 'Choose drop sources', items: 'Choose an item', guide: 'How it works', share: 'Share your plan' }
+const modal = ref<'items' | 'guide' | 'share' | 'sources' | 'plans' | 'save'>('guide')
+const titles = { sources: 'Choose drop sources', items: 'Choose an item', guide: 'How it works',
+  share: 'Share your plan', plans: 'My plans', save: 'Save plan' }
+const planBusy = ref(false)
+const canSave = computed(() => !pending.value && !loadingItem.value && rateState.value !== 'looking')
+const planSnapshot = shallowRef<Snapshot>()
+function usePlan(saved: SavedPlan, prefix: string) {
+  active.value = saved
+  resumeName = saved.name
+  if (location.search) history.replaceState(null, '', location.pathname)
+  dialog.value?.close()
+  notify(prefix + ' “' + saved.name + '”')
+}
+function restorePlan({ saved, schedule, source: boss }: LoadedPlan) {
+  lookup?.abort()
+  selected.value = saved.item
+  choices.value = saved.choices
+  source.value = boss
+  kills.value = 'kills' in schedule ? schedule.kills : []
+  draft.value = editPlan(schedule)
+  applied.value = schedule
+  invalidSources.value = false
+  rateState.value = 'ready'
+  usePlan(saved, 'Opened')
+}
+function changedPlan(previous: SavedPlan, next?: SavedPlan) {
+  // KEEP: renaming another tab's edit must not authorize overwriting it with
+  // this tab's earlier values. See the two-tab check in verifyPlanSafety.
+  if (previous.name === active.value?.name) {
+    active.value = previous.query === active.value.query ? next : undefined
+  }
+  if (previous.name === resumeName) resumeName = next?.name
+}
 const linkInput = ref<HTMLInputElement>()
 const shareLink = computed(() => {
   const params = scheduleParams(applied.value, source.value?.key)
@@ -133,7 +199,13 @@ const shareLink = computed(() => {
 const copyStatus = ref('')
 const pickerSession = ref(0)
 async function show(view: typeof modal.value) {
-  if (view === 'items' || view === 'sources') pickerSession.value++
+  if (view === 'plans' || view === 'save') {
+    planSnapshot.value = canSave.value ? {
+      item: selected.value, choices: choices.value,
+      query: scheduleParams(applied.value, source.value?.key).toString(),
+    } : undefined
+  }
+  if (view === 'items' || view === 'sources' || view === 'plans' || view === 'save') pickerSession.value++
   modal.value = view
   copyStatus.value = ''
   await nextTick()
@@ -184,6 +256,7 @@ function chooseMultiple(entries: Kill[], characterCount: string) {
 
 function select(item: Item) {
   lookup?.abort()
+  if (itemKey(item) !== draft.value.item) active.value = undefined
   if (multi.value) draft.value.runs = '1'
   kills.value = []
   invalidSources.value = false
@@ -218,19 +291,23 @@ async function resolveSources(item: Item, restoring: boolean) {
   // KEEP: an old tooltip must never overwrite a new selection or typed rate. See browser tests.
   const controller = new AbortController()
   lookup = controller
-  if (!restoring) rateState.value = 'looking'
+  // KEEP: a shared rate can arrive before its boss. Saving early lost the
+  // source on reload. See the delayed tooltip check in verifyPlanSafety.
+  rateState.value = 'looking'
   try {
     const html = await lookupTooltip(item, AbortSignal.any([controller.signal, AbortSignal.timeout(6000)]))
-    if (!controller.signal.aborted) update(html)
+    if (controller.signal.aborted) return
+    update(html)
+    if (restoring) rateState.value = 'ready'
   } catch {
-    if (!controller.signal.aborted && !restoring) rateState.value = 'offline'
+    if (!controller.signal.aborted) rateState.value = restoring ? 'ready' : 'offline'
   }
 }
 </script>
 
 <template>
   <header class="masthead">
-    <img src="/art/logo.webp" alt="World of Warcraft" width="256" height="112">
+    <img src="/art/logo.webp" alt="World of Warcraft" draggable="false" width="256" height="112">
   </header>
   <main class="wrap frame" :class="{ restoring: loadingItem }">
     <div class="title">
@@ -241,7 +318,7 @@ async function resolveSources(item: Item, restoring: boolean) {
       </button>
     </div>
     <div class="calculator grid">
-      <form class="settings" @submit.prevent="calculate">
+      <form class="settings" :inert="resetting" @submit.prevent="calculate">
         <div>
           <div class="field-label flex items-center justify-between">
             <label id="target" for="choose">Target item</label>
@@ -314,12 +391,19 @@ async function resolveSources(item: Item, restoring: boolean) {
           <QuantityField id="weeks" label="Weeks to farm" v-model="draft.weeks" />
         </div>
         <div class="actions">
-          <label class="toggle flex items-center">
-            <input type="checkbox" v-model="live" role="switch">
-            <span>Live updates</span>
-          </label>
+          <div class="plan-bar flex items-center justify-between">
+            <label class="toggle flex items-center">
+              <input type="checkbox" v-model="live" role="switch">
+              <span>Live updates</span>
+            </label>
+            <button type="button" class="my-plans inline-flex items-center gap-1" aria-haspopup="dialog" @click="show('plans')">
+              <BaseIcon name="bookmark" />My plans
+            </button>
+          </div>
           <div class="action-row flex gap-2">
             <button type="button" class="game-button reset" @click="reset">Reset</button>
+            <button type="button" class="game-button" :disabled="!canSave"
+              aria-haspopup="dialog" @click="show('save')">Save plan</button>
             <button v-if="pending" type="submit" class="game-button primary" :disabled="!current">Calculate odds</button>
             <button v-else type="button" class="game-button primary" @click="show('share')">Share plan</button>
           </div>
@@ -369,13 +453,18 @@ async function resolveSources(item: Item, restoring: boolean) {
     <span>Fan-made calculator. World of Warcraft © Blizzard Entertainment.</span>
   </footer>
 
-  <dialog ref="dialog" class="frame" :class="{ library: modal === 'items', 'source-dialog': modal === 'sources' }" aria-labelledby="dialog-title" @click.self="dialog?.close()">
+  <div role="status" class="plan-notice" v-if="notice">{{ notice }}</div>
+  <dialog ref="dialog" class="frame" :class="{ library: modal === 'items', 'source-dialog': modal === 'sources' }" aria-labelledby="dialog-title"
+    @cancel="planBusy && $event.preventDefault()" @click.self="!planBusy && dialog?.close()">
     <div class="dialog-body">
       <div class="flex items-center justify-between gap-2">
         <h2 id="dialog-title">{{ titles[modal] }}</h2>
-        <button aria-label="Close dialog" class="close" @click="dialog?.close()"></button>
+        <button aria-label="Close dialog" class="close" :disabled="planBusy" @click="dialog?.close()"></button>
       </div>
       <ItemPicker v-if="modal === 'items'" :key="pickerSession" :selected="selected" @choose="select" />
+      <PlanBook v-else-if="modal === 'plans' || modal === 'save'" :key="'plans-' + pickerSession"
+        :saving="modal === 'save'" :active="active" :current="planSnapshot" @busy="planBusy = $event"
+        @loaded="restorePlan" @saved="usePlan($event, 'Saved')" @changed="changedPlan" @cancel="dialog?.close()" />
       <SourcePicker v-else-if="modal === 'sources'" :key="'sources-' + pickerSession" :choices="choices" :item="selected"
         :characters="draft.characters" :single="invalidSources ? undefined : source" :rate="draft.rate" :saved="invalidSources ? [] : kills"
         @cancel="dialog?.close()" @single="chooseSource" @multiple="chooseMultiple" />

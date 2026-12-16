@@ -58,8 +58,16 @@ strong, b { font-weight: 650; }
 h1, h2, h3 { font: 700 22px/1.18 var(--display); min-width: 0; overflow-wrap: break-word; }
 .wrap { width: min(972px, calc(100% - 86px)); margin-inline: auto; }
 .muted { color: var(--muted); }
-.masthead { display: grid; place-items: center; padding: clamp(8px,2vh,28px) 0 18px; }
-.masthead img { width: clamp(206px, 29vh, 286px); filter: drop-shadow(0 5px 5px var(--shade)); }
+/* KEEP: dragging across the logo selected it in Chromium. Scope selection and
+   drag prevention to this artwork so results stay copyable. See verifyLogo. */
+.masthead {
+  display: grid; place-items: center; padding: clamp(8px,2vh,28px) 0 18px;
+  user-select: none; -webkit-user-select: none;
+}
+.masthead img {
+  width: clamp(206px, 29vh, 286px); filter: drop-shadow(0 5px 5px var(--shade));
+  pointer-events: none; -webkit-user-drag: none; user-select: none; -webkit-user-select: none;
+}
 .frame {
   background: var(--rock);
   box-shadow: inset 0 0 21px 5px var(--black), 0 5px 25px 8px var(--shade);
@@ -200,7 +208,21 @@ input:not([type=checkbox]) { min-width: 0; height: 40px; padding: 0 12px; font-s
 .toggle input::before { display: block; content: ''; width: 100%; height: 100%; background: url('./art/check-check.webp') center / contain no-repeat; transition: transform .15s, opacity .15s; opacity: 0; transform: scale(.6); }
 .toggle input:checked::before { transform: none; opacity: 1; }
 .primary { flex: 1; }
-.action-row button { min-height: 42px; font-size: 18px; }
+.plan-bar { margin: -5px 0 11px -4px; }
+.actions .toggle { margin: 0; }
+.my-plans { color: var(--gold); padding-block: 6px; font-size: 17px; font-weight: 600; }
+.my-plans svg { width: 17px; }
+.action-row { gap: 5px; }
+.action-row button { min-height: 42px; font-size: 17px; padding-inline: 5px; }
+.action-row .reset { padding-inline: 4px; }
+.action-row .primary { flex: 1 0 auto; }
+.plan-notice {
+  position: fixed; z-index: 4; left: 50%; bottom: max(15px, env(safe-area-inset-bottom));
+  transform: translateX(-50%); pointer-events: none; padding: 9px 16px;
+  background: #100c08f5; color: var(--gold); border: 2px ridge #ac925e;
+  box-shadow: 0 4px 12px #000b; animation: reveal .15s ease-out;
+  width: max-content; max-width: 90%; overflow-wrap: anywhere;
+}
 
 .results {
   color: var(--ink);
@@ -398,6 +420,28 @@ input::placeholder { color: #bfb9ad; }
 .sharing .primary { display: flex; align-items: center; justify-content: center; width: 100%; gap: 8px; }
 .sharing #share-url { font-size: 16px; margin: 6px 0 18px; }
 .sharing p[role=status] { min-height: 1.35em; color: var(--gold); margin-bottom: 0; }
+.plan-book { display: grid; gap: 14px; text-shadow: 1px 1px 2px var(--black); overflow-wrap: anywhere; }
+.plan-book .muted { font-size: 15px; }
+.plan-book .empty { color: var(--gold); text-align: center; background: #070604b0; }
+.plan-book form { min-width: 0; }
+.plan-book input.inset { margin-block: 2px 8px; }
+.plan-buttons { margin-top: 16px; }
+.plan-book p[role=status], .plan-row strong { color: var(--gold); }
+.plan-list {
+  background: #070604cf; border: 2px ridge #685740;
+  overflow: auto; max-height: min(458px, 51dvh); scrollbar-color: #9b8366 #18130d;
+}
+.plan-row { display: flex; align-items: center; }
+.plan-row + .plan-row { border-top: 1px solid #82776277; }
+.plan-row .item { flex: 1; min-width: 0; padding: 13px 10px; }
+.plan-row .item[aria-current] { background-color: #64431f75; box-shadow: inset 3px 0 var(--gold); }
+.plan-row .item strong { font-size: 17px; }
+.plan-row .item .muted { font-size: 14px; margin-top: 3px; }
+.plan-row button:focus-visible { outline-offset: -2px; }
+.plan-tools button { display: grid; place-items: center; width: 40px; height: 40px; color: var(--ivory); }
+.plan-tools button:last-child { color: #ff9985; }
+.plan-tools button:hover { background-color: #64431f8a; }
+.plan-tools svg { width: 18px; }
 @keyframes reveal { from { opacity: 0; } }
 body:has(#app[data-starting], main.restoring)::before,
 #app:has(main.restoring) { visibility: hidden; }
@@ -437,7 +481,7 @@ body:has(#app[data-starting], main.restoring)::before,
   .quantity .stepper input:not([type=checkbox]) { height: 36px; }
   .kill-count .inset { min-height: 36px; }
   .selected-sources > div { padding-block: 4px; }
-  .actions .toggle { margin-bottom: 8px; }
+  .plan-bar { margin-bottom: 8px; }
   .field-label { margin-bottom: 6px; }
   footer { margin-top: 12px; padding-bottom: 8px; }
 }
@@ -466,10 +510,11 @@ body:has(#app[data-starting], main.restoring)::before,
   .item strong { font-size: 17px; }
   .item-icon { width: 42px; height: 42px; }
   .field-label { font-size: 16px; margin-bottom: 6px; }
-  .actions { display: flex; align-items: center; justify-content: space-between; }
+  .actions { display: flex; align-items: center; gap: 14px; }
   .toggle { margin: 0; }
+  .plan-bar { margin: 0; flex: 1; }
   .results { padding-block: 18px; }
-  .action-row { flex-basis: 50%; }
+  .action-row { flex-basis: 51%; }
   .action-row button { min-height: 37px; font-size: 16px; }
   .game-button { padding-inline: 8px; }
   .stepper { grid-template-columns: 35px minmax(0,1fr) 35px; }
@@ -479,6 +524,10 @@ body:has(#app[data-starting], main.restoring)::before,
   .kill-count .inset { min-height: 38px; font-size: 17px; }
   footer span { display: block; }
   footer a { margin: 0; }
+}
+@media (max-width: 615px) {
+  .actions { display: block; }
+  .plan-bar { margin: -5px 0 4px -4px; }
 }
 @media (max-width: 550px) {
   :root { --pad: 17px; }
@@ -504,8 +553,9 @@ body:has(#app[data-starting], main.restoring)::before,
   .selection-foot .game-button { flex: 1; }
   .selection-foot .muted { text-align: center; font-size: 15px; }
   .info svg { width: 14px; height: 14px; }
-  .actions { display: block; }
-  .toggle { font-size: 16px; margin: -5px 0 4px -4px; }
+  .toggle, .my-plans { font-size: 16px; }
+  .plan-tools { flex-direction: column; }
+  .plan-row .item { padding-inline: 8px; }
   .stepper { grid-template-columns: 30px minmax(0,1fr) 30px; }
   .stepper button { background-size: 27px; }
   .graph, .weekly { font-size: 13px; }
@@ -530,6 +580,8 @@ body:has(#app[data-starting], main.restoring)::before,
   .search-status { font-size: 13px; }
 }
 @media (max-width: 380px) {
+  .action-row { gap: 2px; }
+  .action-row button, .action-row .reset { font-size: 14px; padding-inline: 2px; }
   .settings { padding-inline: 10px; }
   .quantity .field-label { font-size: 14px; }
   .filter-trigger { padding-inline: 7px 32px; }

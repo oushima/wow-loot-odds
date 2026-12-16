@@ -3,6 +3,7 @@ import { mkdir, readFile, writeFile } from 'node:fs/promises'
 import { chromium, webkit } from 'playwright'
 import { PNG } from 'pngjs'
 import { verifyCountAlignment } from './alignment.mjs'
+import { verifyPlans, verifyPlanSafety } from './plans.mjs'
 import { preview } from 'vite'
 import checker from 'vnu-jar'
 
@@ -17,7 +18,8 @@ const tag = process.env.TEST_LABEL ?? 'build'
 async function verify(browser, width, height) {
   const name = browser.browserType().name()
   const capture = !!server && name === 'chromium' && width === 390
-  const p = await browser.newPage({ viewport: { width, height }, hasTouch: width < 800, reducedMotion: width === 320 ? 'reduce' : 'no-preference' })
+  const context = await browser.newContext({ viewport: { width, height }, hasTouch: width < 800, reducedMotion: width === 320 ? 'reduce' : 'no-preference' })
+  const p = await context.newPage()
   p.setDefaultTimeout(15000)
   const errors = []
   const indexes = []
@@ -71,6 +73,7 @@ async function verify(browser, width, height) {
     assert.equal(await p.evaluate(() => getComputedStyle(document.querySelector('.chance')).textShadow), 'none')
     await fits()
     await html('chart')
+    await verifyLogo(p)
     assert.match(await p.locator('.origin').innerText(), /The Lich King\s+Icecrown Citadel — 25-player Heroic/)
     await p.screenshot({ path: output + '/' + tag + '-' + name + '-' + width + '.png', fullPage: true, animations: 'disabled' })
     if (width === 1366) await verifyPressStability(p, click)
@@ -163,6 +166,8 @@ async function verify(browser, width, height) {
     await p.fill('#runs', '0')
     assert.equal(await p.locator('#runs').getAttribute('aria-invalid'), 'true')
     assert.ok(await button('Calculate odds').isDisabled())
+    assert.ok(await button('Save plan').isDisabled())
+    await fits()
     await html('invalid')
     await click('Reset')
     await result('78.69%')
@@ -231,6 +236,8 @@ async function verify(browser, width, height) {
         await p.screenshot({ path: output + '/' + tag + '-combined.jpg', quality: 92, fullPage: true, animations: 'disabled' })
         if (server) await p.screenshot({ path: output + '/readme.jpg', quality: 92, fullPage: true, animations: 'disabled' })
       }
+      await verifyPlans(p, click, fits, html, width, url)
+      await verifyPlanSafety(p, click, width, url)
     }
     assert.deepEqual(errors, [])
     console.log(tag, name, width + '×' + height, '224 weeks to second frame', elapsed + 'ms')
@@ -238,8 +245,31 @@ async function verify(browser, width, height) {
     console.error(name, width, errors, (await p.locator('body').innerText()).slice(0, 1100))
     throw error
   } finally {
-    await p.close()
+    await context.close()
   }
+}
+
+async function verifyLogo(p) {
+  const logo = p.locator('.masthead img')
+  const box = await logo.boundingBox()
+  await p.evaluate(() => {
+    window.logoDrags = 0
+    document.addEventListener('dragstart', () => window.logoDrags++)
+  })
+  const y = box.y + box.height / 2
+  for (const start of [box.x + box.width / 2, box.x - 12]) {
+    await p.mouse.move(start, y)
+    await p.mouse.down()
+    await p.mouse.move(box.x + box.width + 12, y + 2, { steps: 6 })
+    await p.mouse.up()
+  }
+  const state = await logo.evaluate(el => ({
+    draggable: el.draggable, drags: window.logoDrags,
+    selected: window.getSelection().containsNode(el, true),
+    selectable: getComputedStyle(el).userSelect,
+  }))
+  assert.deepEqual(state, { draggable: false, drags: 0, selected: false, selectable: 'none' })
+  assert.notEqual(await p.locator('.chance').evaluate(el => getComputedStyle(el).userSelect), 'none')
 }
 
 async function coldStart(p) {
