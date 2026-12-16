@@ -1,16 +1,16 @@
 # WoW Loot Odds
 
-[**Open the calculator**](https://oushima.github.io/wow-loot-odds/) · [Compare three bosses in Blackwing Lair](https://oushima.github.io/wow-loot-odds/?item=classic%3A19395&source=a-blackwing_lair-firemaw-n&rate=10.69&runs=1&weeks=10)
+[**Open the calculator**](https://oushima.github.io/wow-loot-odds/) · [Farm all three Blackwing Lair bosses](https://oushima.github.io/wow-loot-odds/?item=classic%3A19395&weeks=10&kill=a-blackwing_lair-firemaw-n%3A10.69%3A1&kill=a-blackwing_lair-ebonroc-n%3A12.78%3A1&kill=a-blackwing_lair-flamegor-n%3A12.39%3A1)
 
-[![Invincible’s Reins at 0.77% per run, with a 78.69% chance across 200 runs](reference/calculator-443c9f1df603.jpg)](https://oushima.github.io/wow-loot-odds/)
+[![Rejuvenating Gem from three Blackwing Lair bosses, with a 31.76% chance per week](reference/calculator-b9a350e9f126.jpg)](https://oushima.github.io/wow-loot-odds/)
 
-Search **204,636 item IDs** by name, number or Wowhead link. Choose a **drop source** to see its boss, instance, difficulty and estimated rate. Share your plan with a link.
+Search **204,636 item IDs** by name, number or Wowhead link. Choose one or more **drop sources**, set each rate and weekly kill count, then share your plan.
 
 ### What the odds mean
 
-A 1% drop has a **63.40%** chance across 100 independent runs. After 100 misses, the next roll is still **1%**. The formula is 1 − (1 − p)<sup>n</sup> for *n* eligible rolls at a fixed chance *p*.
+Kill Firemaw, Ebonroc and Flamegor once each week in Classic Era. The estimated chance of seeing Rejuvenating Gem is **31.76% in one week** and **97.81% in ten**.
 
-[Source estimates](reference/sources.md) are editable. A combined rate pools difficulties. If a separate rate is unknown, enter your own. Count only eligible runs.
+The calculator multiplies the chances of missing every independent roll, then subtracts that result from 100%. Count only eligible kills. [Rates and lockouts](reference/sources.md).
 
 ### Run locally
 

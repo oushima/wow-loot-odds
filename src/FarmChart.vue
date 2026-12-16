@@ -1,9 +1,9 @@
 <script setup lang="ts" vapor>
 import { computed, ref, watch } from 'vue'
-import { chance, count, percent, type Plan } from './odds'
+import { count, weeklyChance, weeklyPercent, type Forecast } from './odds'
 import BaseIcon from './BaseIcon.vue'
 
-const props = defineProps<{ plan: Plan }>()
+const props = defineProps<{ plan: Forecast }>()
 const table = ref(false)
 const page = ref(0)
 const pageSize = 5
@@ -15,7 +15,7 @@ const rows = computed(() => {
 const hover = ref<number | null>(null)
 const cursor = computed(() => hover.value ?? props.plan.weeks)
 const x = computed(() => cursor.value / props.plan.weeks * 100)
-const y = (week: number) => 100 * (1 - chance(props.plan.rate, week * props.plan.runs))
+const y = (week: number) => 100 * (1 - weeklyChance(props.plan.logMiss, week))
 
 watch(() => props.plan, () => {
   page.value = 0
@@ -80,7 +80,7 @@ function move(event: KeyboardEvent) {
     <div class="graph" :inert="table">
       <div class="plot" role="slider" tabindex="0" aria-label="Inspect week"
         :aria-valuenow="cursor" :aria-valuemax="plan.weeks" aria-valuemin="0"
-        :aria-valuetext="'Week ' + cursor + ', ' + percent(plan.rate, plan.runs * cursor)"
+        :aria-valuetext="'Week ' + cursor + ', ' + weeklyPercent(plan.logMiss, cursor)"
         @keydown="move" @blur="hover = null" @focus="hover = cursor"
         @pointerdown="inspect" @pointermove="inspect" @pointerleave="leave">
         <div v-for="tick in [0, 25, 50, 75, 100]" :key="tick" class="gridline" :style="{ bottom: tick + '%' }">
@@ -101,7 +101,7 @@ function move(event: KeyboardEvent) {
         </svg>
         <div class="cursor" :style="{ left: x + '%', top: y(cursor) + '%' }">
           <div v-if="hover !== null" class="tip" :class="{ flip: x > 50, below: y(cursor) < 33 }">
-            Week {{ count(cursor) }}<br>{{ percent(plan.rate, plan.runs * cursor) }}
+            Week {{ count(cursor) }}<br>{{ weeklyPercent(plan.logMiss, cursor) }}
           </div>
         </div>
       </div>
@@ -110,11 +110,11 @@ function move(event: KeyboardEvent) {
     <div class="weekly" :inert="!table">
       <table class="w-full">
         <caption class="sr-only">Cumulative drop chance by week</caption>
-        <thead><tr><th>Week</th><th>Runs</th><th>At least one</th><th>None</th></tr></thead>
+        <thead><tr><th>Week</th><th>{{ plan.multiple ? 'Kills' : 'Runs' }}</th><th>At least one</th><th>None</th></tr></thead>
         <tbody>
           <tr v-for="week in rows" :key="week">
-            <td>{{ count(week) }}</td><td>{{ count(week * plan.runs) }}</td>
-            <td>{{ percent(plan.rate, week * plan.runs) }}</td><td>{{ percent(plan.rate, week * plan.runs, true) }}</td>
+            <td>{{ count(week) }}</td><td>{{ count(week * plan.attempts) }}</td>
+            <td>{{ weeklyPercent(plan.logMiss, week) }}</td><td>{{ weeklyPercent(plan.logMiss, week, true) }}</td>
           </tr>
         </tbody>
       </table>

@@ -1,5 +1,8 @@
 export type Plan = { item: string, rate: number, runs: number, weeks: number }
 export type Draft = { [K in keyof Plan]: string }
+export type Kill = { key: string, rate: number, runs: number }
+export type Combined = { item: string, weeks: number, kills: Kill[] }
+export type Schedule = Plan | Combined
 
 export const mounts = [
   { id: '50818', name: 'Invincible’s Reins', key: 'j1636', instance: 'Icecrown Citadel', boss: 'The Lich King', modes: ['25-player Heroic'], rate: 0.77 },
@@ -44,16 +47,82 @@ export function fromLink(query: string) {
   })
 }
 
+export function scheduleFromLink(query: string): Schedule | null {
+  const params = new URLSearchParams(query)
+  const rows = params.getAll('kill')
+  if (!rows.length) return fromLink(query)
+  const item = params.get('item') ?? ''
+  const weeks = parseCount(params.get('weeks') ?? '')
+  if (!weeks || rows.length < 2 || !/^(?:(?:classic|tbc|mop|titan):)?[1-9]\d{0,7}$/.test(item)) return null
+  const seen = new Set<string>()
+  const kills: Kill[] = []
+  for (const row of rows) {
+    const [key, p = '', n = '', extra] = row.split(':')
+    const rate = parseRate(p)
+    const runs = parseCount(n)
+    if (!/^[\w.-]+$/.test(key) || extra !== undefined || seen.has(key) || rate === null || !runs) return null
+    seen.add(key)
+    kills.push({ key, rate, runs })
+  }
+  return { item, weeks, kills }
+}
+
+export function scheduleParams(plan: Schedule, source?: string) {
+  if ('kills' in plan) {
+    const params = new URLSearchParams({ item: plan.item, weeks: String(plan.weeks) })
+    for (const row of plan.kills) params.append('kill', [row.key, row.rate, row.runs].join(':'))
+    return params
+  }
+  const params = new URLSearchParams(asDraft(plan))
+  if (source) params.set('source', source)
+  return params
+}
+
+export function sameSchedule(a: Schedule, b: Schedule) {
+  if (a.item !== b.item || a.weeks !== b.weeks) return false
+  if ('kills' in a && 'kills' in b) {
+    if (a.kills === b.kills) return true
+    if (a.kills.length !== b.kills.length) return false
+    const saved = new Map(b.kills.map(row => [row.key, row]))
+    return a.kills.every(row => {
+      const last = saved.get(row.key)
+      return last?.rate === row.rate && last.runs === row.runs
+    })
+  }
+  return 'rate' in a && 'rate' in b && a.rate === b.rate && a.runs === b.runs
+}
+
+// KEEP: sum the log of each miss probability once per plan. Rounding a combined
+// percentage before exponentiation changes long plans. See the mixed-rate tests.
+export function forecast(plan: Schedule) {
+  const rows = 'kills' in plan ? plan.kills : [plan]
+  let logMiss = 0
+  let attempts = 0
+  for (const row of rows) {
+    logMiss += row.runs * Math.log1p(-row.rate / 100)
+    attempts += row.runs
+  }
+  return { weeks: plan.weeks, logMiss, attempts, multiple: 'kills' in plan }
+}
+export type Forecast = ReturnType<typeof forecast>
+
+export function weeklyChance(logMiss: number, weeks: number) {
+  return weeks === 0 || logMiss === 0 ? 0 : -Math.expm1(logMiss * weeks)
+}
+
 // Rate is a percentage throughout the UI. Probabilities here are fractions.
 export function chance(rate: number, runs: number) {
-  if (runs === 0 || rate === 0) return 0
-  return -Math.expm1(runs * Math.log1p(-rate / 100))
+  return weeklyChance(Math.log1p(-rate / 100), runs)
 }
 
 export function runsToReach(rate: number, target: number) {
-  if (rate === 100) return 1
-  if (rate === 0 || target === 100) return Infinity
-  const n = Math.log1p(-target / 100) / Math.log1p(-rate / 100)
+  return periodsToReach(Math.log1p(-rate / 100), target)
+}
+
+export function periodsToReach(logMiss: number, target: number) {
+  if (logMiss === -Infinity) return 1
+  if (logMiss === 0 || target === 100) return Infinity
+  const n = Math.log1p(-target / 100) / logMiss
   // KEEP: an exact threshold can land just above an integer. See the 90% / 99% test.
   const nearest = Math.round(n)
   return Math.abs(n - nearest) <= Number.EPSILON * 4 * n ? nearest : Math.ceil(n)
@@ -63,11 +132,15 @@ const integer = new Intl.NumberFormat('en-US')
 export const count = (n: number) => integer.format(n)
 export const units = (n: number, word: string) => count(n) + ' ' + word + (n === 1 ? '' : 's')
 
-// KEEP: rounding must never promise a drop. The old 224-week result is a regression test.
 export function percent(rate: number, runs: number, miss = false) {
-  if (rate === 0 || runs === 0) return miss ? '100%' : '0%'
-  if (rate === 100) return miss ? '0%' : '100%'
-  const scaled = chance(rate, runs) * 10000
+  return weeklyPercent(Math.log1p(-rate / 100), runs, miss)
+}
+
+// KEEP: rounding must never promise a drop. The old 224-week result is a regression test.
+export function weeklyPercent(logMiss: number, weeks: number, miss = false) {
+  if (logMiss === 0 || weeks === 0) return miss ? '100%' : '0%'
+  if (logMiss === -Infinity) return miss ? '0%' : '100%'
+  const scaled = weeklyChance(logMiss, weeks) * 10000
   const hit = Math.round(scaled + Number.EPSILON * scaled)
   const points = miss ? 10000 - hit : hit
   if (points === 10000) return '>99.99%'

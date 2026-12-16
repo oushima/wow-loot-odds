@@ -4,16 +4,22 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <meta name="theme-color" content="#1e140d">
+    <style>html{--lightningcss-light: ;--lightningcss-dark:initial;color-scheme:dark;background:#050403}#app[data-starting]{visibility:hidden}</style>
     <meta name="description" content="Calculate the chance of getting a World of Warcraft item over repeated runs. Search Retail and Classic items and plan your weekly farm.">
     <title>WoW Loot Odds — Drop Chance Calculator</title>
     <link rel="icon" type="image/png" href="./wow.png">
     <link rel="preload" href="./art/portal.webp" as="image">
     <link rel="preload" href="./art/logo.webp" as="image">
-    <script type="module" crossorigin src="./assets/index-D8OeCsrf.js"></script>
-    <link rel="stylesheet" crossorigin href="./assets/index-EfKZiAIl.css">
+    <link rel="preload" href="./assets/paper-CQgkfWwv.webp" as="image">
+    <link rel="preload" href="./assets/rock-CBawnPDj.webp" as="image">
+    <link rel="preload" href="./assets/leather-DYriiP7y.webp" as="image">
+    <link rel="preload" href="./assets/dragon-DMPJqEvO.webp" as="image">
+    <link rel="preload" href="./assets/gryphon-Dk57SaYe.webp" as="image" media="(min-width: 1060px)">
+    <script type="module" crossorigin src="./assets/index-CxcboZpM.js"></script>
+    <link rel="stylesheet" crossorigin href="./assets/index-CTRL3TCz.css">
   </head>
   <body>
-    <div id="app"></div>
+    <div id="app" data-starting></div>
     <noscript>
       <h1>WoW Loot Odds</h1>
       <p>Enable JavaScript for the interactive calculator. For independent runs, the chance of at least one drop is 1 − (1 − rate)<sup>runs</sup>. Use the rate as a fraction and count only loot-eligible attempts.</p>

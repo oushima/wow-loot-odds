@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { mkdir, writeFile } from 'node:fs/promises'
+import { mkdir, readFile, writeFile } from 'node:fs/promises'
 import { chromium, webkit } from 'playwright'
 import { PNG } from 'pngjs'
 import { preview } from 'vite'
@@ -51,9 +51,18 @@ async function verify(browser, width, height) {
     assert.equal(await p.locator('.pending').count(), 0)
   }
   try {
+    if (width === 1366 || width === 390) await coldStart(p)
     await p.goto(url, { waitUntil: 'load', timeout: 25000 })
     await result('78.69%')
     await p.evaluate(() => document.fonts.ready)
+    if (width === 1366 || width === 390) {
+      const first = await p.evaluate(() => window.firstContent)
+      assert.equal(first.opacity, '1')
+      assert.equal(first.fonts, 'loaded')
+      assert.equal(first.textures, true)
+      assert.equal(first.width, await p.locator('h1').first().evaluate(h => h.getBoundingClientRect().width))
+      console.log('Cold load', name, width, first)
+    }
     assert.deepEqual(await p.evaluate(() => [innerWidth, innerHeight]), [width, height])
     assert.equal(await p.evaluate(() => [...document.images].every(img => img.naturalWidth > 0)), true)
     assert.equal(await p.evaluate(() => getComputedStyle(document.querySelector('.chance')).textShadow), 'none')
@@ -61,9 +70,6 @@ async function verify(browser, width, height) {
     await html('chart')
     assert.match(await p.locator('.origin').innerText(), /The Lich King\s+Icecrown Citadel — 25-player Heroic/)
     await p.screenshot({ path: output + '/' + tag + '-' + name + '-' + width + '.png', fullPage: true, animations: 'disabled' })
-    if (server && width === 1366 && name === 'chromium') {
-      await p.screenshot({ path: output + '/readme.jpg', quality: 92, fullPage: true, animations: 'disabled' })
-    }
     if (width === 1366) await verifyPressStability(p, click)
     await click('How it works')
     await p.getByRole('dialog').getByText('Which runs count?').waitFor()
@@ -92,12 +98,15 @@ async function verify(browser, width, height) {
     await p.locator('.choices button').filter({ hasText: 'Onyxian' }).click()
     assert.equal(await p.inputValue('#rate'), '1.45')
     await fits()
-    await click('Choose a drop source')
-    await p.locator('.source-list button').filter({ hasText: 'Enter rate' }).first().click()
+    await click('Choose drop sources')
+    await p.locator('.source-check').filter({ hasText: 'Enter rate' }).first().click()
+    assert.equal(await p.locator('.source-row.picked').count(), 1)
+    await click('Apply')
     assert.equal(await p.inputValue('#rate'), '')
     assert.ok(await button('Calculate odds').isDisabled())
-    await click('Choose a drop source')
-    await p.locator('.source-list button').filter({ hasText: 'Combined' }).click()
+    await click('Choose drop sources')
+    await p.locator('.source-check').filter({ hasText: 'Combined' }).click()
+    await click('Apply')
     assert.equal(await p.inputValue('#rate'), '1.45')
     await p.locator('.settings .item').click()
     await click('Custom item')
@@ -179,6 +188,19 @@ async function verify(browser, width, height) {
       await click('Reset')
       await result('78.69%')
     }
+    if (width === 1366 && name === 'chromium') {
+      const readme = await readFile('README.md', 'utf8')
+      const example = readme.match(/\[Farm all three Blackwing Lair bosses\]\(([^)]+)\)/)
+      assert.ok(example)
+      await p.getByRole('switch').click()
+      await p.goto(url + new URL(example[1]).search, { waitUntil: 'load' })
+      await result('97.81%')
+      await p.locator('.selected-sources').filter({ hasText: 'Flamegor' }).waitFor()
+      await p.evaluate(() => document.getElementById('choose').querySelector('img').decode())
+      await fits()
+      await p.screenshot({ path: output + '/' + tag + '-combined.jpg', quality: 92, fullPage: true, animations: 'disabled' })
+      if (server) await p.screenshot({ path: output + '/readme.jpg', quality: 92, fullPage: true, animations: 'disabled' })
+    }
     assert.deepEqual(errors, [])
     console.log(tag, name, width + '×' + height, '224 weeks to second frame', elapsed + 'ms')
   } catch (error) {
@@ -187,6 +209,32 @@ async function verify(browser, width, height) {
   } finally {
     await p.close()
   }
+}
+
+async function coldStart(p) {
+  // Deliberately separate network completions so cached assets cannot hide a first-frame flash.
+  await p.route(/(paper[^/]*\.webp|\.woff2)$/, async route => {
+    await new Promise(resolve => setTimeout(resolve, route.request().url().endsWith('.woff2') ? 180 : 300))
+    await route.continue()
+  })
+  await p.addInitScript(() => {
+    window.firstContent = new Promise(resolve => {
+      function inspect() {
+        const panel = document.querySelector('main.frame')
+        if (!panel || getComputedStyle(panel).visibility !== 'visible' || !Number(getComputedStyle(panel).opacity)) {
+          requestAnimationFrame(inspect)
+          return
+        }
+        const assets = performance.getEntriesByType('resource').map(e => e.name)
+        resolve({
+          opacity: getComputedStyle(panel).opacity, fonts: document.fonts.status,
+          textures: ['paper', 'leather', 'rock'].every(name => assets.some(path => path.includes('/' + name))),
+          width: document.querySelector('.title h1').getBoundingClientRect().width,
+        })
+      }
+      requestAnimationFrame(inspect)
+    })
+  })
 }
 
 async function verifyPressStability(p, click) {
@@ -255,6 +303,7 @@ async function verifyFilters(p, width, html) {
   const menu = p.getByRole('listbox')
   const tap = async item => width < 800 ? item.tap() : item.click()
   const dialog = p.getByRole('dialog')
+  await dialog.evaluate(element => Promise.all(element.getAnimations().map(motion => motion.finished)))
   const size = await dialog.boundingBox()
   await tap(version)
   await menu.waitFor()
@@ -307,10 +356,70 @@ async function verifyCatalog(p, click, fits, html) {
   await search.fill('https://www.wowhead.com/classic/item=19395')
   await choice('19395').click()
   assert.equal(await p.inputValue('#rate'), '10.69')
-  await click('Choose a drop source')
+  await click('Choose drop sources')
   await html('sources')
   await fits()
-  await p.locator('.source-list button').filter({ hasText: 'Ebonroc' }).click()
+  await p.locator('.source-check').filter({ hasText: 'Ebonroc' }).click()
+  await p.getByLabel(/Weekly kills for Ebonroc/).fill('2')
+  await p.locator('.source-check').filter({ hasText: 'Firemaw' }).click()
+  await click('Apply')
+  assert.equal(await p.inputValue('#runs'), '2')
+  await click('Choose drop sources')
+  await click('Select all bosses')
+  await p.locator('.selection-foot').filter({ hasText: '31.76%' }).waitFor()
+  await fits()
+  await html('combined-sources')
+  await click('Apply')
+  await p.fill('#weeks', '10')
+  await click('Calculate odds')
+  assert.equal(await p.locator('.chance').innerText(), '97.81%')
+  assert.equal(await p.locator('.period').innerText(), '30 kills over 10 weeks')
+  assert.match(await p.locator('.summary').innerText(), /31.76% per week/)
+  assert.deepEqual(await p.locator('.milestones small').allInnerTexts(), ['Week 2', 'Week 4', 'Week 7', 'Week 13'])
+  await html('combined-plan')
+  await click('Weekly table')
+  assert.deepEqual(await p.locator('tbody tr:first-child td').allInnerTexts(), ['1', '3', '31.76%', '68.24%'])
+  assert.deepEqual(await p.locator('tbody tr:nth-child(2) td').allInnerTexts(), ['2', '6', '53.43%', '46.57%'])
+  await click('Chart')
+  const plot = p.getByRole('slider')
+  await plot.press('Home')
+  await plot.press('ArrowRight')
+  assert.equal(await plot.getAttribute('aria-valuetext'), 'Week 1, 31.76%')
+  await click('Choose drop sources')
+  await p.locator('.source-fields input').first().fill('')
+  assert.ok(await p.getByRole('button', { name: 'Apply' }).isDisabled())
+  await click('Cancel')
+  assert.equal(await p.locator('.chance').innerText(), '97.81%')
+  await click('Choose drop sources')
+  const row = boss => p.locator('.source-row').filter({ hasText: boss })
+  await row('Firemaw').getByRole('checkbox').uncheck()
+  await row('Ebonroc').getByLabel(/Weekly kills/).fill('2')
+  await row('Ebonroc').getByLabel(/Drop rate/).fill('10')
+  await row('Flamegor').getByLabel(/Drop rate/).fill('20')
+  await p.locator('.selection-foot').filter({ hasText: '35.20%' }).waitFor()
+  await click('Apply')
+  await click('Calculate odds')
+  await click('Share plan')
+  const multi = await p.inputValue('#share-url')
+  assert.equal(new URL(multi).searchParams.getAll('kill').length, 2)
+  await p.goto(multi, { waitUntil: 'load' })
+  await p.locator('.selected-sources').filter({ hasText: 'Ebonroc' }).waitFor()
+  assert.match(await p.locator('.summary').innerText(), /35.20% per week/)
+  await click('Choose drop sources')
+  await click('Apply')
+  assert.equal(await p.locator('.pending').count(), 0)
+  await click('Choose drop sources')
+  await row('Flamegor').getByRole('checkbox').uncheck()
+  await click('Apply')
+  assert.equal(await p.inputValue('#rate'), '10')
+  assert.equal(await p.inputValue('#runs'), '2')
+  await p.click('#choose')
+  await search.fill('19395')
+  await choice('19395').click()
+  await click('Choose drop sources')
+  await click('Clear')
+  await row('Ebonroc').getByRole('checkbox').check()
+  await click('Apply')
   assert.equal(await p.inputValue('#rate'), '12.78')
   await p.fill('#rate', '7.5')
   await click('Calculate odds')
@@ -320,15 +429,20 @@ async function verifyCatalog(p, click, fits, html) {
   await p.goto(saved, { waitUntil: 'load' })
   await p.locator('.origin').filter({ hasText: 'Ebonroc' }).waitFor()
   assert.equal(await p.inputValue('#rate'), '7.5')
-  await click('Choose a drop source')
-  await p.locator('.source-list button').filter({ hasText: 'Flamegor' }).click()
+  await click('Choose drop sources')
+  await click('Clear')
+  await row('Flamegor').getByRole('checkbox').check()
+  await click('Apply')
   assert.equal(await p.inputValue('#rate'), '12.39')
   await p.click('#choose')
   await search.fill('https://www.wowhead.com/tbc/item=27794')
   await choice('27794').click()
   assert.equal(await p.inputValue('#rate'), '20.09')
-  await click('Choose a drop source')
-  await p.locator('.source-list button').filter({ hasText: 'Heroic' }).click()
+  await click('Choose drop sources')
+  await row('Heroic').getByRole('checkbox').check()
+  await p.locator('.selection-foot').filter({ hasText: '33.78%' }).waitFor()
+  await row('Normal').getByRole('checkbox').uncheck()
+  await click('Apply')
   assert.equal(await p.inputValue('#rate'), '17.13')
   assert.match(await p.locator('.origin').innerText(), /The Steamvault — Heroic/)
   await p.click('#choose')
@@ -376,6 +490,11 @@ async function verifyCatalog(p, click, fits, html) {
   await p.waitForLoadState('networkidle')
   await click('Calculate odds')
   assert.equal(await p.inputValue('#rate'), '2.5')
+  await p.goto(url + '?item=49636&weeks=4&kill=j1651:1.45:1&kill=j1651.10-player-normal:1:1')
+  await p.locator('.pending').filter({ hasText: 'conflicting' }).waitFor()
+  await click('Choose drop sources')
+  assert.ok(await p.getByRole('button', { name: 'Apply' }).isDisabled())
+  await click('Cancel')
 }
 
 try {

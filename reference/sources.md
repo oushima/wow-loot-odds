@@ -39,6 +39,14 @@ The Mists journal omits some older raids. Additional entries cover [Nefarian](ht
 
 A tooltip rate can fill a single matching boss. For multiple difficulties without a breakdown, the calculator labels the estimate as combined and leaves the individual rates blank. Shared plans keep the source and the sender’s rate, including manual edits. Players competing for loot should use their own chance of getting the item.
 
+## Multiple bosses per week
+
+For each selected source, let *p* be its personal drop chance as a fraction and *n* its number of eligible kills per week. Multiply the miss probabilities (1 − *p*)<sup>n</sup> across all sources. Raise the result to the number of weeks and subtract it from 1. This assumes independent rolls with fixed rates. Raid-wide estimates describe seeing the item. Change the rates if you need to account for other players winning the loot.
+
+One [Classic Era Blackwing Lair reset](https://www.wowhead.com/classic/news/classic-wow-raid-reset-days-and-schedule-294595) gives one eligible kill of each boss per character. For [Rejuvenating Gem](https://www.wowhead.com/classic/item=19395/rejuvenating-gem), the AtlasLoot Revival estimates are 10.69% for Firemaw, 12.78% for Ebonroc and 12.39% for Flamegor. Killing all three in one clear gives three attempts. Milestones in multi-source plans show the first complete week reaching the target and the cumulative number of kills by then.
+
+Select all bosses chooses one source per boss. A pooled rate and its individual difficulties are alternatives. The picker also treats Retail 10- and 25-player versions of the same boss as alternatives because of [legacy raid lockouts](https://www.wowhead.com/guide/legacy-raid-guide-loot-lockouts-raid-skips-lfr-access-legacy-loot-and-transmog-23879). Check eligibility in game for individual characters and special events. Shared links preserve each rate and count.
+
 ## Retail mount estimates
 
 These editable starting values come from the drop lines in Wowhead’s item tooltips, read on 16 December 2026. They reflect community observations. A different game version, difficulty or event can change the odds.

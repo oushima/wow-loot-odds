@@ -67,3 +67,23 @@ export function historicalRate(item: Item) {
 export function sourceLabel(source: Source) {
   return [source.instance, source.modes.join(' / ')].join(' — ')
 }
+
+// A pooled estimate is an alternative to its constituent modes. Legacy Retail
+// raid sizes also share a lockout, while separate dungeon difficulties can coexist.
+export function conflicts(a: Source, b: Source, edition: Item['edition']) {
+  if (a.key === b.key) return true
+  if (a.boss !== b.boss || a.instance !== b.instance) return false
+  if (a.pooled || b.pooled) return true
+  const sizedRaid = /^(10|25)-player/
+  return edition === 'retail' && sizedRaid.test(a.modes[0]) && sizedRaid.test(b.modes[0])
+}
+
+export function matchSources(choices: Source[], keys: string[], edition: Item['edition']) {
+  const selected: Source[] = []
+  for (const key of keys) {
+    const row = choices.find(entry => entry.key === key)
+    if (!row || selected.some(other => conflicts(row, other, edition))) return null
+    selected.push(row)
+  }
+  return selected
+}
