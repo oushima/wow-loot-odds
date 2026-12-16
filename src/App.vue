@@ -300,8 +300,11 @@ async function resolveSources(item: Item, restoring: boolean) {
           <QuantityField id="characters" label="Characters per week" v-model="draft.characters" />
           <div v-if="multi" class="quantity kill-count">
             <span class="field-label">Kills per week</span>
-            <button type="button" class="inset w-full" aria-label="Edit weekly kills" aria-haspopup="dialog"
-              @click="show('sources')">{{ weeklyKills?.toLocaleString('en-US') ?? '—' }}<BaseIcon name="down" /></button>
+            <button type="button" class="inset stepper grid w-full" aria-label="Edit weekly kills" aria-haspopup="dialog"
+              @click="show('sources')">
+              <span>{{ weeklyKills?.toLocaleString('en-US') ?? '—' }}</span>
+              <BaseIcon name="down" />
+            </button>
           </div>
           <QuantityField v-else id="runs" label="Runs per character" v-model="draft.runs">
             <button type="button" class="info" aria-label="Which runs count?" @click="show('guide')">

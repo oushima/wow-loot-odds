@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import { mkdir, readFile, writeFile } from 'node:fs/promises'
 import { chromium, webkit } from 'playwright'
 import { PNG } from 'pngjs'
+import { verifyCountAlignment } from './alignment.mjs'
 import { preview } from 'vite'
 import checker from 'vnu-jar'
 
@@ -203,7 +204,7 @@ async function verify(browser, width, height) {
       await click('Reset')
       await result('78.69%')
     }
-    if (width === 1366 && name === 'chromium') {
+    {
       const readme = await readFile('README.md', 'utf8')
       const example = readme.match(/\[Farm all three Blackwing Lair bosses\]\(([^)]+)\)/)
       assert.ok(example)
@@ -213,16 +214,23 @@ async function verify(browser, width, height) {
       assert.equal(await p.inputValue('#characters'), '2')
       await p.locator('.selected-sources').filter({ hasText: 'Flamegor' }).waitFor()
       // A completed preload can still leave CSS painting flat color during a second fetch.
-      const panel = await p.locator('.results').boundingBox()
+      const panel = await p.locator('.results').evaluate(element => {
+        const { x, y } = element.getBoundingClientRect()
+        return { x: x + scrollX, y: y + scrollY }
+      })
       const patch = PNG.sync.read(await p.screenshot({
+        fullPage: true,
         clip: { x: panel.x + 25, y: panel.y + 55, width: 30, height: 30 },
       }))
       const shades = new Set(patch.data.filter((_, offset) => offset % 4 === 0))
       assert.ok(shades.size > 1, 'Shared plan became visible without its parchment')
       await p.evaluate(() => document.getElementById('choose').querySelector('img').decode())
       await fits()
-      await p.screenshot({ path: output + '/' + tag + '-combined.jpg', quality: 92, fullPage: true, animations: 'disabled' })
-      if (server) await p.screenshot({ path: output + '/readme.jpg', quality: 92, fullPage: true, animations: 'disabled' })
+      await verifyCountAlignment(p)
+      if (width === 1366 && name === 'chromium') {
+        await p.screenshot({ path: output + '/' + tag + '-combined.jpg', quality: 92, fullPage: true, animations: 'disabled' })
+        if (server) await p.screenshot({ path: output + '/readme.jpg', quality: 92, fullPage: true, animations: 'disabled' })
+      }
     }
     assert.deepEqual(errors, [])
     console.log(tag, name, width + '×' + height, '224 weeks to second frame', elapsed + 'ms')
