@@ -53,7 +53,7 @@ export function decodePlan(saved?: SavedPlan): LoadedPlan | null {
 
 let connection: Promise<IDBPDatabase<PlanDatabase>> | undefined
 
-function database() {
+export function database() {
   connection ??= openDB<PlanDatabase>(databaseName, 1, {
     upgrade(db) {
       db.createObjectStore('plans')

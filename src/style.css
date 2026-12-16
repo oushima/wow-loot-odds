@@ -422,6 +422,11 @@ input::placeholder { color: #bfb9ad; }
 .sharing p[role=status] { min-height: 1.35em; color: var(--gold); margin-bottom: 0; }
 .plan-book { display: grid; gap: 14px; text-shadow: 1px 1px 2px var(--black); overflow-wrap: anywhere; }
 .plan-book .muted { font-size: 15px; }
+.backups { display: grid; gap: 10px; }
+.backups .game-button { display: flex; justify-content: center; align-items: center; gap: 6px; padding: 2px 4px; }
+.backups svg { width: 17px; height: 17px; }
+.backups p[role] { animation: reveal .15s ease-out; }
+.plan-book .paging { margin-top: 0; }
 .plan-book .empty { color: var(--gold); text-align: center; background: #070604b0; }
 .plan-book form { min-width: 0; }
 .plan-book input.inset { margin-block: 2px 8px; }
@@ -429,7 +434,7 @@ input::placeholder { color: #bfb9ad; }
 .plan-book p[role=status], .plan-row strong { color: var(--gold); }
 .plan-list {
   background: #070604cf; border: 2px ridge #685740;
-  overflow: auto; max-height: min(458px, 51dvh); scrollbar-color: #9b8366 #18130d;
+  overflow: auto; max-height: clamp(130px, 88dvh - 350px, 458px); scrollbar-color: #9b8366 #18130d;
 }
 .plan-row { display: flex; align-items: center; }
 .plan-row + .plan-row { border-top: 1px solid #82776277; }
@@ -580,6 +585,8 @@ body:has(#app[data-starting], main.restoring)::before,
   .search-status { font-size: 13px; }
 }
 @media (max-width: 380px) {
+  .backups .game-button { font-size: 15px; gap: 4px; padding-inline: 0; }
+  .backups svg { width: 15px; }
   .action-row { gap: 2px; }
   .action-row button, .action-row .reset { font-size: 14px; padding-inline: 2px; }
   .settings { padding-inline: 10px; }

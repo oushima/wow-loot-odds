@@ -464,7 +464,8 @@ async function resolveSources(item: Item, restoring: boolean) {
       <ItemPicker v-if="modal === 'items'" :key="pickerSession" :selected="selected" @choose="select" />
       <PlanBook v-else-if="modal === 'plans' || modal === 'save'" :key="'plans-' + pickerSession"
         :saving="modal === 'save'" :active="active" :current="planSnapshot" @busy="planBusy = $event"
-        @loaded="restorePlan" @saved="usePlan($event, 'Saved')" @changed="changedPlan" @cancel="dialog?.close()" />
+        @loaded="restorePlan" @saved="usePlan($event, 'Saved')" @changed="changedPlan" @resume="resumeName = $event"
+        @cancel="dialog?.close()" />
       <SourcePicker v-else-if="modal === 'sources'" :key="'sources-' + pickerSession" :choices="choices" :item="selected"
         :characters="draft.characters" :single="invalidSources ? undefined : source" :rate="draft.rate" :saved="invalidSources ? [] : kills"
         @cancel="dialog?.close()" @single="chooseSource" @multiple="chooseMultiple" />

@@ -4,6 +4,7 @@ import { chromium, webkit } from 'playwright'
 import { PNG } from 'pngjs'
 import { verifyCountAlignment } from './alignment.mjs'
 import { verifyPlans, verifyPlanSafety } from './plans.mjs'
+import { verifyBackups } from './backups.mjs'
 import { preview } from 'vite'
 import checker from 'vnu-jar'
 
@@ -590,10 +591,12 @@ async function verifyCatalog(p, click, fits, html) {
 }
 
 try {
+  let backup
   for (const engine of [chromium, webkit]) {
     const browser = await engine.launch({ args: engine === chromium ? ['--mute-audio'] : [] })
     try {
       for (const size of sizes) await verify(browser, ...size)
+      backup = await verifyBackups(browser, url, backup)
     } finally {
       await browser.close()
     }

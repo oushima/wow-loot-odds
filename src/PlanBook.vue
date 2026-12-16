@@ -2,6 +2,7 @@
 import { computed, nextTick, onMounted, ref, shallowRef } from 'vue'
 import { editions, fallbackIcon, imageUrl } from './catalog'
 import { units } from './odds'
+import type { TransferResult } from './backup'
 import {
   deletePlan, nameKey, openPlan, PlanError, renamePlan, savedPlans, savePlan, storageError,
   type LoadedPlan, type SavedPlan, type Snapshot,
@@ -17,6 +18,7 @@ const emit = defineEmits<{
   saved: [plan: SavedPlan]
   loaded: [plan: LoadedPlan]
   changed: [previous: SavedPlan, next?: SavedPlan]
+  resume: [name: string]
   cancel: []
   busy: [value: boolean]
 }>()
@@ -29,6 +31,7 @@ const action = ref<'list' | 'save' | 'rename' | 'remove'>(props.saving ? 'save' 
 const target = shallowRef<SavedPlan>()
 const title = ref(props.active?.name ?? props.current?.item.name ?? '')
 const field = ref<HTMLInputElement>()
+const backupFile = ref<HTMLInputElement>()
 const busy = ref(false)
 const loading = ref(!props.saving)
 const message = ref('')
@@ -67,6 +70,7 @@ async function run(operation: () => Promise<void>) {
   try {
     await operation()
   } catch (reason) {
+    message.value = ''
     error.value = reason instanceof PlanError ? reason.message : storageError
   } finally {
     busy.value = false
@@ -81,6 +85,55 @@ async function refresh(path: string[] = []) {
   nextPage.value = page.next
   skipped.value = page.skipped
   pages.value = path
+}
+
+function transfer(file: File | null) {
+  run(async () => {
+    message.value = file ? 'Checking backup' : 'Preparing backup'
+    const worker = new Worker(new URL('./backup.worker.ts', import.meta.url), { type: 'module' })
+    let result: TransferResult
+    try {
+      result = await new Promise<TransferResult>((resolve, reject) => {
+        worker.onmessage = event => resolve(event.data)
+        worker.onerror = worker.onmessageerror = () => reject(new PlanError('Could not process this backup. Try again.'))
+        worker.postMessage(file)
+      })
+    } finally {
+      worker.terminate()
+      message.value = ''
+    }
+    if ('error' in result) throw new PlanError(result.error)
+    if ('file' in result) {
+      const link = document.createElement('a')
+      const url = URL.createObjectURL(result.file)
+      link.href = url
+      // KEEP: UTC filenames showed yesterday after local midnight. The backup
+      // browser test exports across a date boundary in Amsterdam.
+      const now = new Date()
+      const date = [now.getFullYear(), now.getMonth() + 1, now.getDate()]
+        .map(n => String(n).padStart(2, '0')).join('-')
+      link.download = 'wow-loot-odds-' + date + '.json'
+      link.click()
+      setTimeout(() => URL.revokeObjectURL(url), 60000)
+      message.value = 'Exported ' + units(result.count, 'plan') + '.'
+      if (result.skipped) error.value = 'Skipped ' + units(result.skipped, 'unreadable plan') + '.'
+      return
+    }
+    if (result.resume) emit('resume', result.resume)
+    await refresh()
+    message.value = 'Imported ' + units(result.added, 'plan') + '.'
+    if (result.renamed) message.value += ' Renamed ' + units(result.renamed, 'plan') + ' to keep both versions.'
+    if (result.duplicates) message.value += ' Skipped ' + units(result.duplicates, 'duplicate') + '.'
+    if (result.resume) message.value += ' “' + result.resume + '” will open on your next visit.'
+  })
+}
+
+function importFile() {
+  const input = backupFile.value
+  const file = input?.files?.[0]
+  if (!input || !file) return
+  input.value = ''
+  transfer(file)
 }
 
 function turnPage(forward: boolean) {
@@ -128,8 +181,20 @@ onMounted(() => {
 
 <template>
   <div class="plan-book">
-    <p class="muted">The last plan you save or open loads on your next visit. Plans stay in this browser. Clearing site data removes them.</p>
+    <p v-if="action === 'save'" class="muted">The last plan you save or open loads on your next visit. Clearing site data removes saved plans.</p>
     <template v-if="action === 'list'">
+      <div class="backups">
+        <p class="muted">Export a JSON backup before clearing site data or switching devices. Import keeps your existing plans.</p>
+        <div class="grid grid-cols-2 gap-2">
+          <button type="button" class="game-button" :disabled="busy || !(plans.length || pages.length || nextPage)"
+            @click="transfer(null)"><BaseIcon name="download" />Export all</button>
+          <button type="button" class="game-button" :disabled="busy"
+            @click="backupFile?.click()"><BaseIcon name="upload" />Import plans</button>
+        </div>
+        <input ref="backupFile" type="file" hidden accept=".json,application/json" aria-label="Farming plan backup" @change="importFile">
+        <p v-if="message" role="status">{{ message }}</p>
+        <p v-if="error" class="error" role="alert">{{ error }}</p>
+      </div>
       <p v-if="loading" role="status">Loading plans</p>
       <p v-else-if="!plans.length && !error && !skipped" class="empty">No saved plans yet.</p>
       <div v-else-if="plans.length" class="plan-list">
@@ -161,7 +226,7 @@ onMounted(() => {
         <span>Page {{ pages.length + 1 }}</span>
         <button type="button" class="next" aria-label="More plans" :disabled="!nextPage || busy" @click="turnPage(true)"></button>
       </div>
-      <button v-if="current && !loading && !error" type="button" class="game-button w-full" :disabled="busy"
+      <button v-if="current && !loading" type="button" class="game-button w-full" :disabled="busy"
         @click="begin('save')">Save current plan</button>
     </template>
     <form v-else @submit.prevent="submit">
@@ -179,7 +244,6 @@ onMounted(() => {
         </button>
       </div>
     </form>
-    <p v-if="message" role="status">{{ message }}</p>
-    <p v-if="error" class="error" role="alert">{{ error }}</p>
+    <p v-if="action !== 'list' && error" class="error" role="alert">{{ error }}</p>
   </div>
 </template>
