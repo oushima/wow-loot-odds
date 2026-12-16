@@ -49,7 +49,8 @@ export function preset(item: Item) {
 export function imageUrl(item: Item) {
   if (preset(item) || item.id === 'custom') return './icons/' + item.id + '.jpg'
   if (!item.icon || item.icon === 'inv_1215_jewelry_ring_kithix') return './icons/custom.jpg'
-  const base = item.icon.startsWith('inv_121_') ? 'https://wow.zamimg.com/images/wow/icons/large/'
+  const useWowhead = item.icon.startsWith('inv_121_') || item.icon === 'inv_catskybornemount_green'
+  const base = useWowhead ? 'https://wow.zamimg.com/images/wow/icons/large/'
     : 'https://render.worldofwarcraft.com/us/icons/56/'
   return base + encodeURIComponent(item.icon) + '.jpg'
 }

@@ -77,7 +77,7 @@ function move(event: KeyboardEvent) {
         <button aria-label="Weekly table" title="Weekly table" :aria-pressed="table" @click="table = true"><BaseIcon name="table" /></button>
       </div>
     </div>
-    <div v-if="!table" class="graph reveal">
+    <div class="graph" :inert="table">
       <div class="plot" role="slider" tabindex="0" aria-label="Inspect week"
         :aria-valuenow="cursor" :aria-valuemax="plan.weeks" aria-valuemin="0"
         :aria-valuetext="'Week ' + cursor + ', ' + percent(plan.rate, plan.runs * cursor)"
@@ -107,7 +107,7 @@ function move(event: KeyboardEvent) {
       </div>
       <div class="text-center">Weeks</div>
     </div>
-    <div v-else class="weekly reveal">
+    <div class="weekly" :inert="!table">
       <table class="w-full">
         <caption class="sr-only">Cumulative drop chance by week</caption>
         <thead><tr><th>Week</th><th>Runs</th><th>At least one</th><th>None</th></tr></thead>

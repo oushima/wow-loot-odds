@@ -71,15 +71,8 @@ const pending = computed(() => {
   return !plan || plan.item !== last.item || plan.rate !== last.rate || plan.runs !== last.runs || plan.weeks !== last.weeks
 })
 const total = computed(() => applied.value.runs * applied.value.weeks)
-const results = ref<HTMLElement>()
-watch(applied, () => {
-  if (matchMedia('(prefers-reduced-motion: reduce)').matches) return
-  for (const element of results.value?.querySelectorAll('.chance, .curve, .milestones dd, tbody') ?? []) {
-    element.getAnimations().forEach(animation => animation.cancel())
-    element.animate([{ opacity: 0.55, transform: 'translateY(3px)' }, { opacity: 1, transform: 'none' }],
-      { duration: 230, easing: 'ease-out' })
-  }
-}, { flush: 'post' })
+// KEEP: update the numbers in place. Restarting a fade on every click dropped even
+// unchanged milestones to 55% opacity. See verifyPressStability in tests/browser.mjs.
 const milestones = computed(() => targets.map(target => {
   const runs = runsToReach(applied.value.rate, target)
   return { target, runs, weeks: Math.ceil(runs / applied.value.runs) }
@@ -286,7 +279,7 @@ async function resolveSources(item: Item, restoring: boolean) {
         </div>
       </form>
 
-      <section ref="results" class="results flex flex-col" aria-label="Drop probabilities">
+      <section class="results flex flex-col" aria-label="Drop probabilities">
         <div class="summary" :inert="pending">
           <div aria-live="polite" aria-atomic="true">
             <h2>Chance of at least one drop</h2>

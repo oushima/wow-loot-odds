@@ -2,7 +2,7 @@
 
 [**Open the calculator**](https://oushima.github.io/wow-loot-odds/) · [Compare three bosses in Blackwing Lair](https://oushima.github.io/wow-loot-odds/?item=classic%3A19395&source=a-blackwing_lair-firemaw-n&rate=10.69&runs=1&weeks=10)
 
-[![Invincible’s Reins at 0.77% per run, with a 78.69% chance across 200 runs](reference/calculator-4a12d22449fe.jpg)](https://oushima.github.io/wow-loot-odds/)
+[![Invincible’s Reins at 0.77% per run, with a 78.69% chance across 200 runs](reference/calculator-443c9f1df603.jpg)](https://oushima.github.io/wow-loot-odds/)
 
 Search **204,636 item IDs** by name, number or Wowhead link. Choose a **drop source** to see its boss, instance, difficulty and estimated rate. Share your plan with a link.
 

@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import { mkdir, writeFile } from 'node:fs/promises'
 import { chromium, webkit } from 'playwright'
+import { PNG } from 'pngjs'
 import { preview } from 'vite'
 import checker from 'vnu-jar'
 
@@ -63,6 +64,7 @@ async function verify(browser, width, height) {
     if (server && width === 1366 && name === 'chromium') {
       await p.screenshot({ path: output + '/readme.jpg', quality: 92, fullPage: true, animations: 'disabled' })
     }
+    if (width === 1366) await verifyPressStability(p, click)
     await click('How it works')
     await p.getByRole('dialog').getByText('Which runs count?').waitFor()
     await fits()
@@ -73,17 +75,17 @@ async function verify(browser, width, height) {
     await p.locator('.choices button').first().waitFor()
     assert.equal(indexes.length, 2)
     assert.ok(indexes.every(url => url.includes('retail')))
-    const gutters = await p.locator('.filters > div').evaluateAll(fields => fields.map(field => {
-      const select = field.querySelector('select')
+    assert.equal(await p.locator('select').count(), 0)
+    const gutters = await p.locator('.filter-trigger').evaluateAll(fields => fields.map(field => {
       const arrow = field.querySelector('svg')
-      const style = getComputedStyle(select)
-      return [select.getBoundingClientRect().right - arrow.getBoundingClientRect().right, parseFloat(style.paddingRight)]
+      return [field.getBoundingClientRect().right - arrow.getBoundingClientRect().right, parseFloat(getComputedStyle(field).paddingRight)]
     }))
     assert.equal(gutters.length, 2)
     for (const [gap, space] of gutters) assert.ok(gap >= 11 && space >= 30, String(gutters))
     assert.ok(await p.locator('.search-status').getByText(/176,750 items/).isVisible())
     await fits()
     await html('items')
+    await verifyFilters(p, width, html)
     await search.fill('no item with this name')
     await p.locator('.empty').waitFor()
     await search.fill('49636')
@@ -187,7 +189,112 @@ async function verify(browser, width, height) {
   }
 }
 
+async function verifyPressStability(p, click) {
+  const step = p.locator('.stepper').first()
+  const rect = await step.boundingBox()
+  const rim = async () => {
+    const clip = { x: Math.floor(rect.x) - 4, y: Math.floor(rect.y) - 4, width: Math.ceil(rect.width) + 8, height: 7 }
+    return PNG.sync.read(await p.screenshot({ clip })).data
+  }
+  await p.evaluate(() => {
+    const main = document.querySelector('main')
+    const step = document.querySelector('.stepper')
+    const opacity = selector => {
+      const el = document.querySelector(selector)
+      return el ? Number(getComputedStyle(el).opacity) : 0
+    }
+    const samples = []
+    let frame
+    const sample = () => {
+      samples.push([main.getBoundingClientRect().height, step.getBoundingClientRect().top,
+        opacity('.chance'), opacity('.milestones dd'), opacity('.graph') + opacity('.weekly')])
+      frame = requestAnimationFrame(sample)
+    }
+    sample()
+    window.finishFrameCheck = () => {
+      cancelAnimationFrame(frame)
+      return samples
+    }
+  })
+  const portrait = async () => PNG.sync.read(await p.screenshot({
+    clip: { x: 115, y: 72, width: 220, height: 115 },
+  })).data
+  const idlePortrait = await portrait()
+  const idle = await rim()
+  const plus = step.locator('.plus')
+  await plus.hover()
+  const hoverPortrait = await portrait()
+  await p.mouse.down()
+  const pressed = await rim()
+  await p.mouse.up()
+  await p.locator('.stepper input').first().press('ArrowUp')
+  await plus.click({ clickCount: 3 })
+  await click('Reset')
+  await click('Weekly table')
+  await p.locator('tbody').waitFor()
+  await click('Chart')
+  await p.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))))
+  const frames = await p.evaluate(() => window.finishFrameCheck())
+  const col = i => frames.map(row => row[i])
+  const spread = i => Math.max(...col(i)) - Math.min(...col(i))
+  const changed = idle.reduce((n, value, i) => n + (Math.abs(value - pressed[i]) > 2 ? 1 : 0), 0)
+  const metrics = { samples: frames.length, height: spread(0), step: spread(1), chance: Math.min(...col(2)),
+    milestones: Math.min(...col(3)), chartOrTable: Math.min(...col(4)), changed }
+  console.log('Button press check', metrics)
+  assert.ok(metrics.height < 0.1 && metrics.step < 0.1, 'Pressing a control shifted the frame')
+  assert.ok(idlePortrait.equals(hoverPortrait), 'A hover transition repainted the dragon')
+  assert.equal(metrics.changed, 0, 'Pointer press changed the input frame')
+  assert.ok(metrics.chance === 1 && metrics.milestones === 1, 'Results flashed during repeated presses')
+  assert.ok(metrics.chartOrTable > 0.95, 'Chart and table both disappeared')
+}
+
+async function verifyFilters(p, width, html) {
+  const version = p.getByRole('combobox', { name: 'Game version' })
+  const type = p.getByRole('combobox', { name: 'Item type' })
+  const selected = p.getByRole('option', { selected: true })
+  const menu = p.getByRole('listbox')
+  const tap = async item => width < 800 ? item.tap() : item.click()
+  const dialog = p.getByRole('dialog')
+  const size = await dialog.boundingBox()
+  await tap(version)
+  await menu.waitFor()
+  assert.equal(await selected.innerText(), 'Retail')
+  assert.equal(await menu.evaluate(el => getComputedStyle(el).transitionDuration === '0s'), width === 320)
+  const bounds = await menu.boundingBox()
+  assert.ok(bounds.x > 0 && bounds.x + bounds.width < width)
+  await html('filter-menu')
+  await tap(p.locator('#dialog-title'))
+  await menu.waitFor({ state: 'hidden' })
+  await type.press('Enter')
+  await p.keyboard.press('End')
+  await p.keyboard.press('Enter')
+  const end = await type.innerText()
+  assert.notEqual(end, 'All items')
+  await type.press('Enter')
+  assert.equal(await selected.innerText(), end)
+  assert.equal(await type.getAttribute('aria-activedescendant'), await selected.getAttribute('id'))
+  await p.keyboard.press('Escape')
+  await p.keyboard.press('Enter')
+  await p.keyboard.press('Escape')
+  assert.equal(await type.getAttribute('aria-expanded'), 'false')
+  assert.equal(await dialog.count(), 1)
+  await type.press('Enter')
+  await p.keyboard.press('Home')
+  await p.keyboard.press('Enter')
+  assert.equal(await type.innerText(), 'All items')
+  await tap(version)
+  await tap(type)
+  assert.equal(await menu.count(), 1)
+  assert.equal(await version.getAttribute('aria-expanded'), 'false')
+  await tap(p.getByRole('option', { name: 'All items', exact: true }))
+  assert.deepEqual(await dialog.boundingBox(), size)
+}
+
 async function verifyCatalog(p, click, fits, html) {
+  const edition = async name => {
+    await p.getByRole('combobox', { name: 'Game version' }).tap()
+    await p.getByRole('option', { name, exact: true }).tap()
+  }
   const search = p.getByRole('searchbox')
   const choice = id => p.locator('.choices button').filter({ hasText: '#' + id })
   const base = 'https://nether.wowhead.com/'
@@ -237,7 +344,7 @@ async function verifyCatalog(p, click, fits, html) {
   await p.locator('#selected').getByText(/Ashkandi/).waitFor()
   assert.equal(await p.inputValue('#rate'), '9.03')
   await p.click('#choose')
-  await p.getByLabel('Game version').selectOption('classic')
+  await edition('Classic Era')
   await search.fill('Thunderfury')
   await choice('19019').click()
   await p.locator('.notice').filter({ hasText: 'No rate listed' }).waitFor()
@@ -245,10 +352,10 @@ async function verifyCatalog(p, click, fits, html) {
   await fits()
   await html('missing-rate')
   await p.click('#choose')
-  await p.getByLabel('Game version').selectOption('tbc')
+  await edition('Burning Crusade Classic')
   await search.fill('32458')
   await choice('32458').waitFor()
-  await p.getByLabel('Game version').selectOption('titan')
+  await edition('Titan Reforged')
   await search.fill('50818')
   await choice('50818').click()
   assert.equal(await p.inputValue('#rate'), '')

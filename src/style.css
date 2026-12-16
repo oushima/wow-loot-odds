@@ -43,11 +43,15 @@ body::before {
   background: linear-gradient(180deg,#0d060240 5%,transparent 34%,#16050433 78%,#0a0608ba),
     url('/art/portal.webp') center / cover no-repeat;
 }
-button, a, input, select { touch-action: manipulation; -webkit-tap-highlight-color: transparent; }
-button, .toggle, select { cursor: pointer; }
-button, select, a { transition: transform .12s, filter .14s, color .15s, background-color .15s, box-shadow .15s; }
-button:hover:not(:disabled), select:hover, a:hover { filter: brightness(1.25); }
-button:active:not(:disabled) { transform: translateY(1px); }
+button, a, input { touch-action: manipulation; -webkit-tap-highlight-color: transparent; }
+button, .toggle { cursor: pointer; }
+/* KEEP: transitioning filter on a button also repainted the dragon in Chromium.
+   verifyPressStability checks the ornament pixels while the pointer moves. */
+button, a { transition: color .15s, background-color .15s, box-shadow .15s; }
+@media (hover: hover) {
+  button:hover:not(:disabled), a:hover { filter: brightness(1.25); }
+}
+button:active:not(:disabled) { filter: brightness(.86); }
 button:disabled { filter: grayscale(1) brightness(.66); cursor: default; }
 :focus-visible { outline: 2px solid var(--gold); outline-offset: 3px; }
 svg { flex-shrink: 0; }
@@ -154,11 +158,14 @@ main.frame { padding: 0 15px 17px; animation: reveal .32s ease-out; }
 .quality-6 { color: #e6cc80; }
 .quality-7, .quality-8 { color: #00ccff; }
 .search-icon { width: 24px; height: 24px; flex: none; background: url('./art/search.webp') center / contain no-repeat; }
-.inset, select { position: relative; background: #040302cd; box-shadow: inset 0 1px 8px black; }
+.inset, .filter-trigger { position: relative; background: #040302cd; box-shadow: inset 0 1px 8px black; }
 .inset::before { inset: 0; border-width: 16px; border-image-width: 16px; border-image-outset: 7px; }
-.inset:focus-within::before, #choose::before { border-image-source: var(--brass); }
-.inset:focus-within { outline: 1px solid var(--gold); outline-offset: 2px; }
+/* KEEP: a step button must not recolor the field's frame on pointer focus.
+   verifyPressStability checks the painted rim as well as the frame dimensions. */
+#choose::before { border-image-source: var(--brass); }
+.inset:has(> input:focus-visible) { outline: 1px solid var(--gold); outline-offset: 2px; }
 .inset input:focus { outline: none; }
+.stepper button:focus-visible { outline-offset: -3px; }
 input:not([type=checkbox]) { min-width: 0; height: 40px; padding: 0 12px; font-size: 19px; font-weight: 600; }
 .rate input { flex: 1; text-align: center; padding-inline: 32px; }
 .rate span { position: absolute; right: 15px; font-size: 20px; color: var(--gold); }
@@ -194,13 +201,20 @@ input:not([type=checkbox]) { min-width: 0; height: 40px; padding: 0 12px; font-s
 .divider, .milestones::before {
   display: block; content: ''; height: 22px; background: url('./art/rule.webp') center / 200px auto no-repeat; margin: 4px auto;
 }
-.history { display: flex; flex-direction: column; flex: 1; }
+/* KEEP: the full weekly table used to enlarge the brass frame by 5px at 1366×768.
+   Both views size the same track, including on partial pages. See verifyPressStability. */
+.history { display: grid; grid-template: auto 1fr / minmax(0, 1fr); flex: 1; }
 .modes { gap: 2px; }
 .modes button { display: grid; place-items: center; min-width: 41px; min-height: 32px; padding: 0; }
 .modes button[aria-pressed=true] { color: var(--ivory); filter: brightness(1.18); }
 .modes svg { width: 17px; height: 17px; }
-.graph, .weekly { display: flex; flex-direction: column; flex: 1; min-height: 190px; font-size: 15px; font-weight: 600; }
-.plot { position: relative; margin: 18px 16px 31px 46px; flex: 1; cursor: crosshair; touch-action: pan-y; }
+.graph, .weekly {
+  grid-area: 2 / 1; display: flex; flex-direction: column; min-width: 0;
+  min-height: 190px; font-size: 15px; font-weight: 600;
+  transition: opacity .16s ease, visibility 0s;
+}
+.history > [inert] { visibility: hidden; opacity: 0; pointer-events: none; transition-delay: 0s, .16s; }
+.plot { position: relative; margin: 18px max(16px, 3ch) 31px 46px; flex: 1; cursor: crosshair; touch-action: pan-y; }
 .plot:focus-visible, .weekly button:focus-visible { outline-color: var(--rust); }
 .gridline { position: absolute; width: 100%; height: 1px; border-bottom: 1px dashed var(--line); }
 .gridline:first-child { border-bottom: 1px solid var(--ink); }
@@ -260,15 +274,48 @@ body:has(dialog[open]) { overflow: hidden; }
 }
 .picker { min-width: 0; }
 .filters { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); gap: 12px; }
-.filters select, input.inset {
+.filter-trigger, input.inset {
   border: 2px ridge #837a69; border-radius: 2px;
   font-size: 16px; height: 38px; width: 100%; color: var(--text); padding-inline: 8px;
 }
-.filters > div { position: relative; min-width: 0; }
-.filters select { appearance: none; color: var(--gold); padding-inline: 11px 36px; text-overflow: ellipsis; }
-.filters svg {
-  width: 18px; height: 18px; position: absolute; right: 12px; top: 50%;
+.filter-field { position: relative; min-width: 0; }
+.filter-trigger { display: block; color: var(--gold); padding-inline: 11px 36px; text-align: left; }
+.filter-trigger span { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.filter-trigger svg {
+  width: 18px; height: 18px; position: absolute; right: 10px; top: 50%;
   transform: translateY(-50%); pointer-events: none; color: var(--gold);
+  transition: transform .18s ease-out;
+}
+.filter-trigger[aria-expanded=true] svg { transform: translateY(-50%) rotate(180deg); }
+.filter-trigger[aria-expanded=true] { border-color: var(--gold); }
+.filter-menu {
+  position: absolute; z-index: 4; left: 0; top: calc(100% + 5px);
+  width: max-content; min-width: 100%; max-width: min(250px, 80vw);
+  max-height: min(292px, 42dvh); padding: 4px; overflow-y: auto;
+  background: linear-gradient(#090604df, #090604df), var(--rock);
+  border: 2px ridge #ab9364; box-shadow: 0 6px 12px #000b;
+  overscroll-behavior: contain; scrollbar-color: #9b8366 #18130d; scrollbar-width: thin;
+  transform-origin: top left;
+  transition: opacity .12s, transform .2s cubic-bezier(.2, 1.24, .38, 1), visibility 0s;
+}
+.filter-field:last-child .filter-menu { right: 0; left: auto; transform-origin: top right; }
+.filter-menu[inert] {
+  pointer-events: none; opacity: 0; visibility: hidden; transform: translateY(-4px) scale(.98, .94);
+  transition: opacity .1s, transform .12s ease-in, visibility 0s .12s;
+}
+.filters:has([aria-expanded=true]) .filter-menu[inert] { transition: none; }
+.filter-menu [role=option] {
+  position: relative; padding: 10px 12px 10px 34px; cursor: pointer; color: var(--ivory);
+  transition: color .1s, background-color .1s;
+}
+.filter-menu [aria-selected=true] { color: var(--gold); }
+.filter-menu [aria-selected=true]::before {
+  content: ''; position: absolute; width: 24px; height: 24px; left: 4px; top: calc(50% - 12px);
+  background: url('./art/check-check.webp') center / contain no-repeat;
+}
+.filter-menu .highlighted { background-color: #774a1e99; }
+@media (hover: hover) {
+  .filter-menu [role=option]:hover { background-color: #855522; color: var(--gold); }
 }
 input.find { background: url('./art/search.webp') 10px center / 20px no-repeat #090705; margin-top: 12px; padding-left: 38px; }
 input::placeholder { color: #bfb9ad; }
@@ -332,7 +379,6 @@ input::placeholder { color: #bfb9ad; }
   .milestones dl { margin-top: 6px; }
   .milestones dt { font-size: 21px; }
   .divider, .milestones::before { margin: 0 auto; height: 19px; }
-  .graph, .weekly { min-height: 180px; }
   .settings { padding-block: 20px; gap: 13px; }
   .field-label { margin-bottom: 6px; }
   footer { margin-top: 12px; padding-bottom: 8px; }
@@ -418,7 +464,7 @@ input::placeholder { color: #bfb9ad; }
 @media (max-width: 380px) {
   .settings { padding-inline: 10px; }
   .quantity .field-label { font-size: 14px; }
-  .filters select { padding-inline: 7px 30px; }
+  .filter-trigger { padding-inline: 7px 32px; }
   .field-label { font-size: 14px; }
   .stepper { grid-template-columns: 26px minmax(0,1fr) 26px; }
   .stepper button { background-size: 24px; }

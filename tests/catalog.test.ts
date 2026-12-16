@@ -56,6 +56,7 @@ test('retail search handles punctuation, type filters, links and repeated item n
   assert.equal(find('|cffa335ee|Hitem:19364:0:0|h[Ashkandi]|h|r').items[0].id, '19364')
   assert.equal(find('Eye of Midnight').items[0].id, '249920')
   assert.match(imageUrl(find('271889').items[0]), /^https:\/\/wow\.zamimg\.com\//)
+  assert.match(imageUrl(find('280521').items[0]), /^https:\/\/wow\.zamimg\.com\//)
   assert.ok(find('Bindings of the Windseeker').total >= 2)
   assert.equal(find('no matching wow item name').total, 0)
   assert.deepEqual(parseLink('https://www.wowhead.com/classic/item=19364/ashkandi'), { edition: 'classic', id: '19364' })
