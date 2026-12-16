@@ -1,7 +1,8 @@
-export type Plan = { item: string, rate: number, runs: number, weeks: number }
+type Farm = { item: string, characters: number, weeks: number }
+export type Plan = Farm & { rate: number, runs: number }
 export type Draft = { [K in keyof Plan]: string }
 export type Kill = { key: string, rate: number, runs: number }
-export type Combined = { item: string, weeks: number, kills: Kill[] }
+export type Combined = Farm & { kills: Kill[] }
 export type Schedule = Plan | Combined
 
 export const mounts = [
@@ -11,12 +12,13 @@ export const mounts = [
   { id: '49636', name: 'Reins of the Onyxian Drake', key: 'j1651', instance: 'Onyxia’s Lair', boss: 'Onyxia', modes: ['10-player Normal', '25-player Normal'], rate: 1.45 },
   { id: '32768', name: 'Reins of the Raven Lord', key: 'j542', instance: 'Sethekk Halls', boss: 'Anzu', modes: ['Heroic'], rate: 1.61 },
 ]
-export const defaultPlan: Plan = { item: mounts[0].id, rate: mounts[0].rate, runs: 5, weeks: 40 }
+export const defaultPlan: Plan = { item: mounts[0].id, rate: mounts[0].rate, characters: 5, runs: 1, weeks: 40 }
 export const maxCount = 99999
 export const targets = [50, 75, 90, 99]
 
 export function asDraft(plan: Plan): Draft {
-  return { item: plan.item, rate: String(plan.rate), runs: String(plan.runs), weeks: String(plan.weeks) }
+  return { item: plan.item, rate: String(plan.rate), runs: String(plan.runs),
+    characters: String(plan.characters), weeks: String(plan.weeks) }
 }
 
 export function parseRate(input: string) {
@@ -31,29 +33,36 @@ export function parseCount(input: string) {
   return /^\d+$/.test(input.trim()) && value >= 1 && value <= maxCount ? value : null
 }
 
-export function parsePlan({ item, rate, runs, weeks }: Draft): Plan | null {
+export function parsePlan({ item, rate, runs, weeks, characters }: Draft): Plan | null {
   const p = parseRate(rate)
   const r = parseCount(runs)
   const w = parseCount(weeks)
-  if (p === null || !r || !w || !/^(?:custom|(?:(?:classic|tbc|mop|titan):)?[1-9]\d{0,7})$/.test(item)) return null
-  return { item, rate: p, runs: r, weeks: w }
+  const c = parseCount(characters)
+  if (p === null || !r || !w || !c || !/^(?:custom|(?:(?:classic|tbc|mop|titan):)?[1-9]\d{0,7})$/.test(item)) return null
+  return { item, rate: p, runs: r, weeks: w, characters: c }
 }
 
 export function fromLink(query: string) {
   const params = new URLSearchParams(query)
+  return singleFromParams(params)
+}
+
+function singleFromParams(params: URLSearchParams) {
   return parsePlan({
     item: params.get('item') ?? '', rate: params.get('rate') ?? '',
     runs: params.get('runs') ?? '', weeks: params.get('weeks') ?? '',
+    characters: params.get('characters') ?? '1',
   })
 }
 
 export function scheduleFromLink(query: string): Schedule | null {
   const params = new URLSearchParams(query)
   const rows = params.getAll('kill')
-  if (!rows.length) return fromLink(query)
+  if (!rows.length) return singleFromParams(params)
   const item = params.get('item') ?? ''
   const weeks = parseCount(params.get('weeks') ?? '')
-  if (!weeks || rows.length < 2 || !/^(?:(?:classic|tbc|mop|titan):)?[1-9]\d{0,7}$/.test(item)) return null
+  const characters = parseCount(params.get('characters') ?? '1')
+  if (!characters || !weeks || rows.length < 2 || !/^(?:(?:classic|tbc|mop|titan):)?[1-9]\d{0,7}$/.test(item)) return null
   const seen = new Set<string>()
   const kills: Kill[] = []
   for (const row of rows) {
@@ -64,12 +73,12 @@ export function scheduleFromLink(query: string): Schedule | null {
     seen.add(key)
     kills.push({ key, rate, runs })
   }
-  return { item, weeks, kills }
+  return { item, weeks, characters, kills }
 }
 
 export function scheduleParams(plan: Schedule, source?: string) {
   if ('kills' in plan) {
-    const params = new URLSearchParams({ item: plan.item, weeks: String(plan.weeks) })
+    const params = new URLSearchParams({ item: plan.item, weeks: String(plan.weeks), characters: String(plan.characters) })
     for (const row of plan.kills) params.append('kill', [row.key, row.rate, row.runs].join(':'))
     return params
   }
@@ -79,7 +88,7 @@ export function scheduleParams(plan: Schedule, source?: string) {
 }
 
 export function sameSchedule(a: Schedule, b: Schedule) {
-  if (a.item !== b.item || a.weeks !== b.weeks) return false
+  if (a.item !== b.item || a.weeks !== b.weeks || a.characters !== b.characters) return false
   if ('kills' in a && 'kills' in b) {
     if (a.kills === b.kills) return true
     if (a.kills.length !== b.kills.length) return false
@@ -102,9 +111,17 @@ export function forecast(plan: Schedule) {
     logMiss += row.runs * Math.log1p(-row.rate / 100)
     attempts += row.runs
   }
-  return { weeks: plan.weeks, logMiss, attempts, multiple: 'kills' in plan }
+  // KEEP: source counts stay per character. Scale only the finished weekly totals
+  // so edits and shared links never compound a previous multiplier. See combined.test.ts.
+  return { weeks: plan.weeks, logMiss: logMiss * plan.characters,
+    attempts: attempts * plan.characters, multiple: 'kills' in plan }
 }
 export type Forecast = ReturnType<typeof forecast>
+
+export function totalAttempts(weekly: number, weeks: number) {
+  const total = weekly * weeks
+  return Number.isSafeInteger(total) ? total : BigInt(weekly) * BigInt(weeks)
+}
 
 export function weeklyChance(logMiss: number, weeks: number) {
   return weeks === 0 || logMiss === 0 ? 0 : -Math.expm1(logMiss * weeks)
@@ -129,8 +146,8 @@ export function periodsToReach(logMiss: number, target: number) {
 }
 
 const integer = new Intl.NumberFormat('en-US')
-export const count = (n: number) => integer.format(n)
-export const units = (n: number, word: string) => count(n) + ' ' + word + (n === 1 ? '' : 's')
+export const count = (n: number | bigint) => integer.format(n)
+export const units = (n: number | bigint, word: string) => count(n) + ' ' + word + (n === 1 || n === 1n ? '' : 's')
 
 export function percent(rate: number, runs: number, miss = false) {
   return weeklyPercent(Math.log1p(-rate / 100), runs, miss)

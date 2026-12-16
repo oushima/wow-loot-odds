@@ -26,7 +26,6 @@
   --black: #050403;
   --shade: #000a;
   --rock: url('./art/rock.webp');
-  --paper: url('./art/paper.webp');
   --iron: url('./art/iron.webp');
   --brass: url('./art/brass.webp');
   --up: url('./art/panel-up.webp');
@@ -123,8 +122,16 @@ main.frame { padding: 0 15px 17px; }
   text-shadow: 1px 1px 2px var(--black);
 }
 .field-label { font: 700 18px/1.2 var(--display); color: var(--gold); margin-bottom: 8px; }
-.settings > div:not(.quantity) { grid-column: 1 / -1; }
-.quantity .field-label { font-size: 16px; gap: 4px; }
+.settings > div { grid-column: 1 / -1; }
+.farm-counts { display: grid; gap: 12px; }
+.quantity {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) clamp(118px, 44%, 174px);
+  gap: 0 10px;
+  align-items: center;
+}
+.quantity .field-label { font-size: 16px; margin: 0; gap: 4px; }
+.quantity .error { grid-column: 1 / -1; }
 .origin { font-size: 16px; }
 .origin .field-label { margin-bottom: 5px; }
 .choose-source {
@@ -144,7 +151,8 @@ main.frame { padding: 0 15px 17px; }
 .source-values { white-space: nowrap; text-align: right; color: var(--gold); }
 .source-values small { display: block; color: var(--muted); }
 .kill-count .field-label { display: block; }
-.kill-count .inset { text-align: center; padding: 8px 0; font-size: 18px; font-weight: 600; }
+.kill-count .inset { min-height: 40px; padding: 4px 19px 4px 6px; font-size: 17px; font-weight: 600; overflow-wrap: anywhere; }
+.kill-count svg { position: absolute; top: 50%; right: 6px; width: 16px; color: var(--gold); transform: translateY(-50%); }
 .rate-choice { color: var(--gold); text-align: right; white-space: nowrap; font-size: 17px; }
 .rate-choice small { display: block; color: var(--ivory); }
 .edition { color: var(--muted); font: 500 15px/1.2 var(--body); text-align: right; }
@@ -194,13 +202,16 @@ input:not([type=checkbox]) { min-width: 0; height: 40px; padding: 0 12px; font-s
 .results {
   color: var(--ink);
   padding: 21px var(--pad) 24px;
-  background: var(--paper) center / 100% 100% #deb57c;
+  isolation: isolate;
+  background-color: #deb57c;
 }
+.parchment { position: absolute; inset: 0; width: 100%; height: 100%; z-index: -1; }
+.results:has(.pending) > :is([inert], .divider) { visibility: hidden; }
 .summary { text-align: center; }
 .summary h2 { font-size: clamp(19px, 1.8vw, 23px); }
 .chance { font: 700 clamp(46px, 4.2vw, 62px)/1.07 var(--display); color: var(--rust); margin: 3px 0; }
 .period { font-size: 18px; }
-.period b { white-space: nowrap; }
+.period b { overflow-wrap: anywhere; }
 .summary .muted { color: #482b19; }
 .breakdown { display: flex; flex-wrap: wrap; column-gap: 16px; justify-content: center; }
 .breakdown strong { color: var(--rust); }
@@ -241,13 +252,14 @@ input:not([type=checkbox]) { min-width: 0; height: 40px; padding: 0 12px; font-s
 .weekly th:first-child, .weekly td:first-child { text-align: left; }
 .weekly th, .weekly td { padding: 2px 0; border-bottom: 1px solid #4916004d; }
 .weekly td:nth-child(3), .weekly button { color: var(--rust); }
+.weekly td:nth-child(2) { overflow-wrap: anywhere; }
 .weekly button { padding: 6px 9px; font-weight: 700; }
 .milestones dl { text-align: center; margin: 10px 0 0; }
 .milestones dl > div + div { border-left: 1px solid var(--line); }
 .milestones dt { color: var(--rust); font: 700 24px/1.15 var(--display); }
 .milestones dd { margin-top: 3px; font-size: 17px; font-weight: 650; }
 .milestones small { display: block; font-size: 15px; font-weight: 550; }
-.pending { position: absolute; inset: 0; background: var(--paper) center / 100% 100%; padding: 20px; gap: 12px; animation: reveal .2s ease-out; }
+.pending { position: absolute; inset: 0; padding: 20px; gap: 12px; animation: reveal .2s ease-out; }
 .pending h2 { color: var(--rust); }
 footer { margin-top: 16px; padding: 0 0 18px; color: var(--ivory); font-size: 14px; text-shadow: 1px 2px 2px var(--black), 0 0 5px black; }
 footer a { color: var(--gold); margin-right: 15px; }
@@ -273,6 +285,7 @@ body:has(dialog[open]) { overflow: hidden; }
 .source-dialog .dialog-body { display: flex; flex-direction: column; }
 .source-dialog .dialog-body > div:first-child { flex: none; }
 .source-picker { display: flex; flex-direction: column; gap: 10px; min-height: 0; }
+.source-picker .quantity { margin: 4px 3px; }
 .picker-title { color: var(--text); font-weight: 600; overflow-wrap: anywhere; }
 .source-actions { font-size: 16px; }
 .source-actions button { padding: 5px 2px; color: var(--gold); }
@@ -416,7 +429,12 @@ body:has(#app[data-starting], main.restoring)::before,
   .milestones dl { margin-top: 6px; }
   .milestones dt { font-size: 21px; }
   .divider, .milestones::before { margin: 0 auto; height: 19px; }
-  .settings { padding-block: 20px; gap: 13px; }
+  .settings { padding-block: 16px; gap: 11px; }
+  .farm-counts { gap: 10px; }
+  .quantity .stepper input:not([type=checkbox]) { height: 36px; }
+  .kill-count .inset { min-height: 36px; }
+  .selected-sources > div { padding-block: 4px; }
+  .actions .toggle { margin-bottom: 8px; }
   .field-label { margin-bottom: 6px; }
   footer { margin-top: 12px; padding-bottom: 8px; }
 }
@@ -452,6 +470,7 @@ body:has(#app[data-starting], main.restoring)::before,
   .action-row button { min-height: 37px; font-size: 16px; }
   .game-button { padding-inline: 8px; }
   .stepper { grid-template-columns: 35px minmax(0,1fr) 35px; }
+  .quantity .field-label { margin-bottom: 0; }
   input:not([type=checkbox]) { height: 38px; }
   .stepper input:not([type=checkbox]) { padding-inline: 0; font-size: 17px; }
   footer span { display: block; }

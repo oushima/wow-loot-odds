@@ -41,7 +41,9 @@ A tooltip rate can fill a single matching boss. For multiple difficulties withou
 
 ## Multiple bosses per week
 
-For each selected source, let *p* be its personal drop chance as a fraction and *n* its number of eligible kills per week. Multiply the miss probabilities (1 − *p*)<sup>n</sup> across all sources. Raise the result to the number of weeks and subtract it from 1. This assumes independent rolls with fixed rates. Raid-wide estimates describe seeing the item. Change the rates if you need to account for other players winning the loot.
+For each selected source, let *p* be its personal drop chance as a fraction and *n* its number of eligible kills per character per week. Multiply the miss probabilities (1 − *p*)<sup>n</sup> across all sources. Raise the result to the number of characters times the number of weeks and subtract it from 1. This assumes independent rolls with fixed rates. Raid-wide estimates describe seeing the item. Change the rates if you need to account for other players winning the loot.
+
+The character count applies to every selected source. For different routes on different characters, set the count to one and enter the actual weekly totals. Only include eligible rolls. Links created before this setting was added use one character to preserve their original totals.
 
 One [Classic Era Blackwing Lair reset](https://www.wowhead.com/classic/news/classic-wow-raid-reset-days-and-schedule-294595) gives one eligible kill of each boss per character. For [Rejuvenating Gem](https://www.wowhead.com/classic/item=19395/rejuvenating-gem), the AtlasLoot Revival estimates are 10.69% for Firemaw, 12.78% for Ebonroc and 12.39% for Flamegor. Killing all three in one clear gives three attempts. Milestones in multi-source plans show the first complete week reaching the target and the cumulative number of kills by then.
 

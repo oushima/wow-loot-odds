@@ -3,22 +3,25 @@ import { computed, ref } from 'vue'
 import { forecast, parseCount, parseRate, units, weeklyPercent, type Kill } from './odds'
 import { conflicts, sourceLabel, type Source } from './sources'
 import { editions, type Item } from './catalog'
+import QuantityField from './QuantityField.vue'
 
 const props = defineProps<{
   item: Item
   choices: Source[]
   single?: Source
   rate: string
+  characters: string
   saved: Kill[]
 }>()
 const emit = defineEmits<{
-  single: [source: Source, rate: string, runs?: string]
-  multiple: [entries: Kill[]]
+  single: [source: Source, rate: string, characters: string, runs?: string]
+  multiple: [entries: Kill[], characters: string]
   cancel: []
 }>()
 
-// Keep edits local until Apply. The first multi-boss plan starts with one kill
-// of each boss, independently of the single-item calculator's example run count.
+// Keep edits local until Apply. Each boss starts at one weekly kill per character.
+const characterInput = ref(props.characters)
+const characterCount = computed(() => parseCount(characterInput.value))
 const rows = ref(props.choices.map(source => {
   const saved = props.saved.find(entry => entry.key === source.key)
   const single = !props.saved.length && props.single?.key === source.key
@@ -51,8 +54,8 @@ const entries = computed(() => {
   }
   return kills
 })
-const preview = computed(() => entries.value?.length
-  ? forecast({ item: props.item.id, weeks: 1, kills: entries.value }) : null)
+const preview = computed(() => entries.value?.length && characterCount.value
+  ? forecast({ item: props.item.id, weeks: 1, characters: characterCount.value, kills: entries.value }) : null)
 const hasAlternatives = computed(() => rows.value.some(
   (row, index) => rows.value.slice(0, index).some(other => conflicts(row.source, other.source, props.item.edition)),
 ))
@@ -76,15 +79,16 @@ function selectAll() {
 
 function apply() {
   const row = chosen.value[0]
-  if (!row) return
-  if (!multiple.value) emit('single', row.source, row.rate, row.runsEdited || props.saved.length ? row.runs : undefined)
-  else if (entries.value) emit('multiple', entries.value)
+  if (!row || !characterCount.value) return
+  if (!multiple.value) emit('single', row.source, row.rate, characterInput.value, row.runsEdited || props.saved.length ? row.runs : undefined)
+  else if (entries.value) emit('multiple', entries.value, characterInput.value)
 }
 </script>
 
 <template>
   <form class="source-picker" @submit.prevent="apply">
     <div class="picker-title">{{ item.name }} <span class="muted">({{ editions[item.edition] }})</span></div>
+    <QuantityField id="source-characters" label="Characters per week" v-model="characterInput" />
     <div class="source-actions flex items-center justify-between gap-2">
       <span>{{ chosen.length }} selected</span>
       <button v-if="allBosses.length > 1" type="button" class="pick-all" @click="selectAll">Select all bosses</button>
@@ -112,9 +116,9 @@ function apply() {
               :aria-invalid="parseRate(row.rate) === null" :value="row.rate"
               @input="row.rate = ($event.target as HTMLInputElement).value">
           </label>
-          <label>Kills per week
+          <label>Kills per character
             <input class="inset" inputmode="numeric" autocomplete="off"
-              :aria-label="'Weekly kills for ' + row.source.boss + ', ' + row.source.modes.join(' / ')"
+              :aria-label="'Weekly kills for ' + row.source.boss + ' per character, ' + row.source.modes.join(' / ')"
               :aria-invalid="parseCount(row.runs) === null" :value="row.runs"
               @input="row.runsEdited = true; row.runs = ($event.target as HTMLInputElement).value">
           </label>
@@ -124,12 +128,12 @@ function apply() {
     <div class="selection-foot">
       <div role="status" class="muted">
         <span v-if="multiple && preview"><b>{{ weeklyPercent(preview.logMiss, 1) }}</b> per week from {{ units(preview.attempts, 'kill') }}</span>
-        <span v-else-if="multiple">Enter a rate from 0 to 100 and 1 to 99,999 eligible kills for each source.</span>
+        <span v-else-if="multiple && characterCount">Enter a rate from 0 to 100 and 1 to 99,999 eligible kills per character for each source.</span>
         <span v-else>Choose one or more eligible sources.</span>
       </div>
       <div class="flex gap-2">
         <button type="button" class="game-button" @click="emit('cancel')">Cancel</button>
-        <button type="submit" class="game-button" :disabled="!chosen.length || (multiple && !preview)">Apply</button>
+        <button type="submit" class="game-button" :disabled="!characterCount || !chosen.length || (multiple && !preview)">Apply</button>
       </div>
     </div>
   </form>

@@ -1,14 +1,14 @@
 # WoW Loot Odds
 
-[**Open the calculator**](https://oushima.github.io/wow-loot-odds/) · [Farm all three Blackwing Lair bosses](https://oushima.github.io/wow-loot-odds/?item=classic%3A19395&weeks=10&kill=a-blackwing_lair-firemaw-n%3A10.69%3A1&kill=a-blackwing_lair-ebonroc-n%3A12.78%3A1&kill=a-blackwing_lair-flamegor-n%3A12.39%3A1)
+[**Open the calculator**](https://oushima.github.io/wow-loot-odds/) · [Farm all three Blackwing Lair bosses](https://oushima.github.io/wow-loot-odds/?item=classic%3A19395&characters=2&weeks=4&kill=a-blackwing_lair-firemaw-n%3A10.69%3A1&kill=a-blackwing_lair-ebonroc-n%3A12.78%3A1&kill=a-blackwing_lair-flamegor-n%3A12.39%3A1)
 
-[![Rejuvenating Gem from three Blackwing Lair bosses, with a 31.76% chance per week](reference/calculator-b9a350e9f126.jpg)](https://oushima.github.io/wow-loot-odds/)
+[![Two characters farming three Blackwing Lair bosses for Rejuvenating Gem, with a 53.43% chance per week](reference/calculator-bd0bbee4587e.jpg)](https://oushima.github.io/wow-loot-odds/)
 
-Search **204,636 item IDs** by name, number or Wowhead link. Choose one or more **drop sources**, set each rate and weekly kill count, then share your plan.
+Search **204,636 item IDs** by name, number or Wowhead link. Choose your drop sources and set **Characters per week** once. Each boss starts at one kill per character.
 
 ### What the odds mean
 
-Kill Firemaw, Ebonroc and Flamegor once each week in Classic Era. The estimated chance of seeing Rejuvenating Gem is **31.76% in one week** and **97.81% in ten**.
+Kill Firemaw, Ebonroc and Flamegor once each on two characters in Classic Era. Six eligible kills give you a **53.43%** chance of seeing Rejuvenating Gem each week and **95.30%** over four weeks.
 
 The calculator multiplies the chances of missing every independent roll, then subtracts that result from 100%. Count only eligible kills. [Rates and lockouts](reference/sources.md).
 

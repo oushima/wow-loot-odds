@@ -6,27 +6,32 @@ import { editions, fallbackIcon, groups, imageUrl, itemKey, itemLink, lookupTool
 import { historicalRate, matchSources, sourceLabel, sourcesFor, type Source } from './sources'
 import { requestPage } from './library'
 import FarmChart from './FarmChart.vue'
+import QuantityField from './QuantityField.vue'
 import SourcePicker from './SourcePicker.vue'
 import {
-  asDraft, defaultPlan, forecast, maxCount, mounts, parseCount, parsePlan, parseRate,
+  asDraft, defaultPlan, forecast, mounts, parseCount, parsePlan, parseRate,
   periodsToReach, runsToReach, sameSchedule, scheduleFromLink, scheduleParams, targets,
-  units, weeklyPercent, type Kill, type Schedule,
+  totalAttempts, units, weeklyPercent, type Kill, type Schedule,
 } from './odds'
 
 const shared = scheduleFromLink(location.search)
 const initial = shared ?? defaultPlan
 const draft = ref('kills' in initial
-  ? { item: initial.item, rate: '', runs: '1', weeks: String(initial.weeks) }
+  ? { item: initial.item, rate: '', runs: '1', weeks: String(initial.weeks), characters: String(initial.characters) }
   : asDraft(initial))
 const applied = ref<Schedule>(initial)
 const kills = ref<Kill[]>('kills' in initial ? initial.kills : [])
 const multi = computed(() => kills.value.length > 1)
 const invalidSources = ref(new URLSearchParams(location.search).has('kill') && !shared)
+const characters = computed(() => parseCount(draft.value.characters))
+const weeklyKills = computed(() => characters.value === null ? null
+  : characters.value * kills.value.reduce((sum, row) => sum + row.runs, 0))
 const current = computed<Schedule | null>(() => {
   if (invalidSources.value) return null
   if (!multi.value) return parsePlan(draft.value)
   const weeks = parseCount(draft.value.weeks)
-  return weeks ? { item: draft.value.item, weeks, kills: kills.value } : null
+  return weeks && characters.value
+    ? { item: draft.value.item, weeks, characters: characters.value, kills: kills.value } : null
 })
 function initialItem(key: string): Item {
   const builtIn = mounts.find(m => m.id === key)
@@ -87,7 +92,7 @@ watch([current, live], ([plan, automatic]) => {
 })
 const pending = computed(() => !current.value || !sameSchedule(current.value, applied.value))
 const odds = computed(() => forecast(applied.value))
-const total = computed(() => odds.value.attempts * odds.value.weeks)
+const total = computed(() => totalAttempts(odds.value.attempts, odds.value.weeks))
 // KEEP: update the numbers in place. Restarting a fade on every click dropped even
 // unchanged milestones to 55% opacity. See verifyPressStability in tests/browser.mjs.
 const milestones = computed(() => targets.map(target => {
@@ -97,12 +102,8 @@ const milestones = computed(() => targets.map(target => {
     return { target, runs: weeks * odds.value.attempts, weeks }
   }
   const runs = runsToReach(plan.rate, target)
-  return { target, runs, weeks: Math.ceil(runs / plan.runs) }
+  return { target, runs, weeks: Math.ceil(runs / odds.value.attempts) }
 }))
-const fields = [
-  { key: 'runs', label: 'Runs per week' },
-  { key: 'weeks', label: 'Weeks to farm' },
-] as const
 
 function reset() {
   lookup?.abort()
@@ -116,10 +117,6 @@ function reset() {
   draft.value = asDraft(defaultPlan)
   applied.value = defaultPlan
   if (location.search) history.replaceState(null, '', location.pathname)
-}
-function step(key: 'runs' | 'weeks', amount: number) {
-  const value = parseCount(draft.value[key]) ?? 0
-  draft.value[key] = String(Math.max(1, Math.min(maxCount, value + amount)))
 }
 function calculate() {
   if (current.value) applied.value = current.value
@@ -162,8 +159,9 @@ function applySource(row?: Source) {
   rateState.value = row?.rate === undefined ? 'missing' : 'ready'
 }
 
-function chooseSource(row: Source, rate: string, runs?: string) {
+function chooseSource(row: Source, rate: string, characterCount: string, runs?: string) {
   lookup?.abort()
+  draft.value.characters = characterCount
   kills.value = []
   invalidSources.value = false
   applySource(row)
@@ -173,12 +171,13 @@ function chooseSource(row: Source, rate: string, runs?: string) {
   dialog.value?.close()
 }
 
-function chooseMultiple(entries: Kill[]) {
+function chooseMultiple(entries: Kill[], characterCount: string) {
   if (!matchSources(choices.value, entries.map(row => row.key), selected.value.edition)) return
   lookup?.abort()
   source.value = undefined
   invalidSources.value = false
   rateState.value = 'ready'
+  draft.value.characters = characterCount
   kills.value = entries
   dialog.value?.close()
 }
@@ -270,7 +269,7 @@ async function resolveSources(item: Item, restoring: boolean) {
           <div v-if="multi && selectedRows.length" class="selected-sources">
             <div v-for="row in selectedRows" :key="row.key">
               <div class="encounter"><strong>{{ row.boss }}</strong><span>{{ sourceLabel(row) }}</span></div>
-              <span class="source-values">{{ row.rate }}%<small>{{ units(row.count, 'kill') }}/week</small></span>
+              <span class="source-values">{{ row.rate }}%<small>{{ characters ? units(row.count * characters, 'kill') + '/week' : '—' }}</small></span>
             </div>
           </div>
           <div v-else-if="source" :key="source.key" class="encounter">
@@ -280,12 +279,7 @@ async function resolveSources(item: Item, restoring: boolean) {
           <span v-else class="muted">{{ loadingItem || rateState === 'looking' ? 'Checking sources'
             : choices.length ? 'Choose the encounter for this plan.' : 'No boss source listed.' }}</span>
         </div>
-        <div v-if="multi" class="quantity kill-count">
-          <span class="field-label">Kills per week</span>
-          <button type="button" class="inset w-full" aria-label="Edit weekly kills" aria-haspopup="dialog"
-            @click="show('sources')">{{ kills.reduce((sum, row) => sum + row.runs, 0).toLocaleString('en-US') }}</button>
-        </div>
-        <div v-else>
+        <div v-if="!multi">
           <div class="field-label flex items-center justify-between">
             <label for="rate">Drop rate per run</label>
             <a v-if="selected.id !== 'custom' && estimateLink" class="source inline-flex items-center" :href="estimateLink"
@@ -302,24 +296,19 @@ async function resolveSources(item: Item, restoring: boolean) {
           <p v-else-if="missing" class="notice" role="status">{{ rateState === 'looking' ? 'Looking up this item.' : rateState === 'offline' ? 'Lookup unavailable. Enter a rate.' : 'No rate listed. Enter your chance per eligible run.' }}</p>
           <p id="rate-error" v-show="!missing && parseRate(draft.rate) === null" class="error" role="alert">Use 0 to 100, with up to 6 decimal places.</p>
         </div>
-        <div v-for="field in fields" :key="field.key" v-show="!multi || field.key !== 'runs'" class="quantity">
-          <div class="field-label flex items-center gap-2">
-            <label :for="field.key">{{ field.label }}</label>
-            <button type="button" v-if="field.key === 'runs'" class="info" aria-label="Which runs count?" @click="show('guide')">
+        <div class="farm-counts">
+          <QuantityField id="characters" label="Characters per week" v-model="draft.characters" />
+          <div v-if="multi" class="quantity kill-count">
+            <span class="field-label">Kills per week</span>
+            <button type="button" class="inset w-full" aria-label="Edit weekly kills" aria-haspopup="dialog"
+              @click="show('sources')">{{ weeklyKills?.toLocaleString('en-US') ?? '—' }}<BaseIcon name="down" /></button>
+          </div>
+          <QuantityField v-else id="runs" label="Runs per character" v-model="draft.runs">
+            <button type="button" class="info" aria-label="Which runs count?" @click="show('guide')">
               <BaseIcon name="info" />
             </button>
-          </div>
-          <div class="inset stepper grid">
-            <button type="button" :aria-label="'Decrease ' + field.label.toLowerCase()"
-              :disabled="parseCount(draft[field.key]) === 1" @click="step(field.key, -1)" class="minus"></button>
-            <input :id="field.key" inputmode="numeric" autocomplete="off" :value="draft[field.key]"
-              @input="draft[field.key] = ($event.target as HTMLInputElement).value"
-              @keydown.up.prevent="step(field.key, 1)" @keydown.down.prevent="step(field.key, -1)"
-              :aria-invalid="!parseCount(draft[field.key])" :aria-describedby="field.key + '-error'">
-            <button type="button" :aria-label="'Increase ' + field.label.toLowerCase()"
-              :disabled="parseCount(draft[field.key]) === maxCount" @click="step(field.key, 1)" class="plus"></button>
-          </div>
-          <p :id="field.key + '-error'" v-show="!parseCount(draft[field.key])" class="error" role="alert">Enter a whole number from 1 to 99,999.</p>
+          </QuantityField>
+          <QuantityField id="weeks" label="Weeks to farm" v-model="draft.weeks" />
         </div>
         <div class="actions">
           <label class="toggle flex items-center">
@@ -335,6 +324,9 @@ async function resolveSources(item: Item, restoring: boolean) {
       </form>
 
       <section class="results flex flex-col" aria-label="Drop probabilities">
+        <!-- KEEP: the shared-plan test caught a second background fetch after the
+             preload finished. Keep the decoded parchment in the document. -->
+        <img class="parchment" src="./art/paper.webp" alt="">
         <div class="summary" :inert="pending">
           <div aria-live="polite" aria-atomic="true">
             <h2>Chance of at least one drop</h2>
@@ -342,11 +334,10 @@ async function resolveSources(item: Item, restoring: boolean) {
               {{ weeklyPercent(odds.logMiss, odds.weeks) }}
             </div>
             <p class="period"><b>{{ units(total, odds.multiple ? 'kill' : 'run') }}</b> over <b>{{ units(applied.weeks, 'week') }}</b></p>
-            <p v-if="odds.multiple" class="muted breakdown">
+            <p class="muted breakdown">
               <strong>{{ weeklyPercent(odds.logMiss, 1) }} per week</strong>
               <span>{{ weeklyPercent(odds.logMiss, odds.weeks, true) }} no drop in {{ units(odds.weeks, 'week') }}</span>
             </p>
-            <p v-else class="muted">{{ weeklyPercent(odds.logMiss, odds.weeks, true) }} chance of no drop</p>
           </div>
         </div>
         <div class="divider"></div>
@@ -383,15 +374,15 @@ async function resolveSources(item: Item, restoring: boolean) {
       </div>
       <ItemPicker v-if="modal === 'items'" :key="pickerSession" :selected="selected" @choose="select" />
       <SourcePicker v-else-if="modal === 'sources'" :key="'sources-' + pickerSession" :choices="choices" :item="selected"
-        :single="invalidSources ? undefined : source" :rate="draft.rate" :saved="invalidSources ? [] : kills"
+        :characters="draft.characters" :single="invalidSources ? undefined : source" :rate="draft.rate" :saved="invalidSources ? [] : kills"
         @cancel="dialog?.close()" @single="chooseSource" @multiple="chooseMultiple" />
       <div v-else-if="modal === 'guide'" class="guide">
         <h3>Which runs count?</h3>
-        <p>Count only kills that can award you the item. For a weekly raid, five runs can mean one kill each on five eligible characters. Check the difficulty and your <a href="https://us.forums.blizzard.com/en/wow/t/raid-bonus-roll-update/2341990">loot lockouts</a>.</p>
+        <p>Set the number of characters you farm on each week. Enter weekly runs for one character, counting only kills that can award you the item. Five characters with one eligible run each give five chances. Check the difficulty and your <a href="https://us.forums.blizzard.com/en/wow/t/raid-bonus-roll-update/2341990">loot lockouts</a>.</p>
         <p v-if="source"><b>{{ source.boss }}</b> in {{ sourceLabel(source) }}.</p>
         <p v-if="known">Each character gets one eligible kill {{ selected.id === '32768' ? 'per day' : 'per week' }}.</p>
         <h3>How do I combine bosses?</h3>
-        <p>Choose your sources and tick every boss you kill each week. Each starts at one eligible kill per week. Adjust the rates and counts for your characters, then press Apply. A single clear can include several bosses. Check <a href="https://www.wowhead.com/guide/legacy-raid-guide-loot-lockouts-raid-skips-lfr-access-legacy-loot-and-transmog-23879">shared raid lockouts</a> before counting more than one difficulty.</p>
+        <p>Choose your sources and tick every boss you kill each week. Each boss starts at one kill per character per week. Changing the character count scales every boss. For example, two characters killing three bosses once each give six chances. If your characters follow different routes, set characters to one and enter the actual weekly totals for each boss. A single clear can include several bosses. Check <a href="https://www.wowhead.com/guide/legacy-raid-guide-loot-lockouts-raid-skips-lfr-access-legacy-loot-and-transmog-23879">shared raid lockouts</a> before counting more than one difficulty.</p>
         <p>For independent drops, multiply the chances of missing every selected kill and subtract the result from 100%. For example, 10% and 20% give a 28% chance in one week. Mixed-rate milestones use the first full week that reaches the target.</p>
         <h3>Which drop rate applies?</h3>
         <p>Choose the encounter and difficulty you plan to run. The calculator uses the selected source’s estimate when available. A combined estimate pools several difficulties. Selecting one of those difficulties clears the field if it has no separate estimate.</p>
@@ -406,6 +397,7 @@ async function resolveSources(item: Item, restoring: boolean) {
       <div v-else class="sharing">
         <p v-if="'kills' in applied">{{ selected.name }} from {{ applied.kills.length }} sources over {{ units(applied.weeks, 'week') }}.</p>
         <p v-else>{{ selected.name }} at {{ applied.rate }}% per run for {{ units(total, 'run') }}.</p>
+        <p>{{ units(applied.characters, 'character') }} farming {{ units(odds.attempts, odds.multiple ? 'kill' : 'run') }} per week in total.</p>
         <p v-if="source">{{ source.boss }} in {{ sourceLabel(source) }}</p>
         <label for="share-url">Plan link</label>
         <input ref="linkInput" id="share-url" class="inset w-full" readonly :value="shareLink" @click="linkInput?.select()">

@@ -1,6 +1,6 @@
 <script setup lang="ts" vapor>
 import { computed, ref, watch } from 'vue'
-import { count, weeklyChance, weeklyPercent, type Forecast } from './odds'
+import { count, totalAttempts, weeklyChance, weeklyPercent, type Forecast } from './odds'
 import BaseIcon from './BaseIcon.vue'
 
 const props = defineProps<{ plan: Forecast }>()
@@ -113,7 +113,7 @@ function move(event: KeyboardEvent) {
         <thead><tr><th>Week</th><th>{{ plan.multiple ? 'Kills' : 'Runs' }}</th><th>At least one</th><th>None</th></tr></thead>
         <tbody>
           <tr v-for="week in rows" :key="week">
-            <td>{{ count(week) }}</td><td>{{ count(week * plan.attempts) }}</td>
+            <td>{{ count(week) }}</td><td>{{ count(totalAttempts(plan.attempts, week)) }}</td>
             <td>{{ weeklyPercent(plan.logMiss, week) }}</td><td>{{ weeklyPercent(plan.logMiss, week, true) }}</td>
           </tr>
         </tbody>
