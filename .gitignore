@@ -4,3 +4,11 @@
 # Windows
 Thumbs.db
 Desktop.ini
+
+# Local settings and builds
+.claude/
+node_modules/
+dist/
+output/
+.playwright-cli/
+*.tsbuildinfo
