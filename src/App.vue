@@ -1,6 +1,7 @@
 <script setup lang="ts" vapor>
 import { computed, nextTick, onBeforeUnmount, ref, shallowRef, watch } from 'vue'
 import PlanBook from './PlanBook.vue'
+import CharacterRoster from './CharacterRoster.vue'
 import WeeklyChecklist from './WeeklyChecklist.vue'
 import KillHistory from './KillHistory.vue'
 import FarmingStats from './FarmingStats.vue'
@@ -165,11 +166,11 @@ function calculate() {
 }
 
 const dialog = ref<HTMLDialogElement>()
-const modal = ref<'items' | 'guide' | 'share' | 'sources' | 'plans' | 'save' | 'weekly' | 'history' | 'obtain' | 'completed' | 'stats'>('guide')
+const modal = ref<'items' | 'guide' | 'share' | 'sources' | 'plans' | 'save' | 'weekly' | 'history' | 'obtain' | 'completed' | 'stats' | 'roster'>('guide')
 const fromStats = ref(false)
 const titles = { sources: 'Choose drop sources', items: 'Choose an item', guide: 'How it works',
   share: 'Share your plan', plans: 'My plans', completed: 'My plans', save: 'Save plan', weekly: 'Weekly checklist',
-  history: 'Kill history', obtain: 'Mark as obtained', stats: 'Farming stats' }
+  history: 'Kill history', obtain: 'Mark as obtained', stats: 'Farming stats', roster: 'Character roster' }
 const planBusy = ref(false)
 // KEEP: blurring a character name starts a write before the close click.
 // Queue that click instead of disabling it. See the one-click close in verifyWeekly.
@@ -570,10 +571,11 @@ async function resolveSources(item: Item, restoring: boolean) {
       </div>
       <ItemPicker v-if="modal === 'items'" :key="pickerSession" :selected="selected" @choose="select" />
       <PlanBook v-else-if="modal === 'plans' || modal === 'completed' || modal === 'save'" :key="'plans-' + pickerSession"
-        :completed="modal === 'completed'" @obtain="obtain" @stats="show('stats')"
+        :completed="modal === 'completed'" @obtain="obtain" @stats="show('stats')" @roster="show('roster')"
         :saving="modal === 'save'" :active="active" :current="planSnapshot" :now="now" @busy="planBusy = $event" @track="track" @history="viewHistory"
         @loaded="restorePlan" @saved="usePlan($event, 'Saved')" @changed="changedPlan" @resume="resumeName = $event"
         @cancel="dialog?.close()" />
+      <CharacterRoster v-else-if="modal === 'roster'" :key="'roster-' + pickerSession" @busy="planBusy = $event" @cancel="show('plans')" />
       <WeeklyChecklist v-else-if="modal === 'weekly' && tracking" :key="'weekly-' + pickerSession"
         :saved="tracking" :now="now" @busy="checklistBusy" @changed="tracked" @back="leave('back')" @history="leave('history')" @obtain="leave('obtain')" />
       <!-- KEEP: cancel and reopen must reload the latest attempts after another

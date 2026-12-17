@@ -1,6 +1,7 @@
 import { openDB, type DBSchema, type IDBPDatabase } from 'idb'
 import { editions, itemKey, type Item } from './catalog'
 import { loggedAttempts, validDrop, type Obtained } from './obtained'
+import { copyProfile, normalizeName, profileKey, validProfile, type Profile } from './roster'
 import { scheduleFromLink, type Schedule } from './odds'
 import { matchSources, type Source } from './sources'
 import { logEdit, seedHistory, totals, type ArchivedWeek, type KillLog } from './history'
@@ -11,6 +12,7 @@ export type SavedPlan = Snapshot & { name: string, weekly?: Weekly, log?: KillLo
 export type LoadedPlan = { saved: SavedPlan, schedule: Schedule, source?: Source }
 
 interface PlanDatabase extends DBSchema {
+  roster: { key: string, value: Profile }
   plans: { key: string, value: SavedPlan }
   completed: { key: string, value: SavedPlan }
   history: { key: [string, number], value: ArchivedWeek }
@@ -73,7 +75,7 @@ export function decodePlan(saved?: SavedPlan): LoadedPlan | null {
 let connection: Promise<IDBPDatabase<PlanDatabase>> | undefined
 
 export function database() {
-  connection ??= openDB<PlanDatabase>(databaseName, 3, {
+  connection ??= openDB<PlanDatabase>(databaseName, 4, {
     upgrade(db, oldVersion) {
       if (oldVersion < 1) {
         db.createObjectStore('plans')
@@ -81,6 +83,7 @@ export function database() {
       }
       if (oldVersion < 2) db.createObjectStore('history')
       if (oldVersion < 3) db.createObjectStore('completed')
+      if (oldVersion < 4) db.createObjectStore('roster')
     },
     blocking(_old, _next, event) {
       (event.target as IDBDatabase).close()
@@ -106,23 +109,58 @@ export async function savedPlans(after?: string, completed = false) {
   const range = after ? IDBKeyRange.lowerBound(after, true) : undefined
   // KEEP: paginate by database key. A damaged sixth record used to hide every
   // later plan in the small-screen storage test in verifyPlanSafety.
-  const tx = (await database()).transaction(['plans', 'completed'])
+  const tx = (await database()).transaction(['plans', 'completed', 'roster'])
   const store = tx.objectStore(completed ? 'completed' : 'plans')
-  const [page, keys, other] = await Promise.all([
+  const [page, keys, other, roster] = await Promise.all([
     store.getAll(range, pageSize), store.getAllKeys(range, pageSize + 1),
     tx.objectStore(completed ? 'plans' : 'completed').getAllKeys(undefined, 1),
+    tx.objectStore('roster').getAllKeys(undefined, 1),
   ])
   const plans = page.map(decodePlan).filter((record, i): record is LoadedPlan =>
     record !== null && nameKey(record.saved.name) === keys[i])
   return {
     plans,
     hasAny: !!(page.length || other.length || after),
+    hasRoster: !!roster.length,
     skipped: page.length !== plans.length,
     next: keys.length > pageSize ? keys[pageSize - 1] : undefined,
   }
 }
 
 export class PlanError extends Error {}
+
+export async function rosterPage(term = '', after?: string) {
+  const size = 6
+  const prefix = normalizeName(term)
+  const range = IDBKeyRange.bound(after ?? prefix, prefix + '\uffff', !!after)
+  const entries = await (await database()).getAll('roster', range, size + 1)
+  return {
+    profiles: entries.slice(0, size),
+    next: entries.length > size ? profileKey(entries[size - 1]) : undefined,
+  }
+}
+
+export async function changeProfile(previous?: Profile, next?: Profile) {
+  if (next && !validProfile(next)) throw new PlanError('Enter a name, realm and class.')
+  const tx = (await database()).transaction('roster', 'readwrite')
+  const before = previous && profileKey(previous)
+  const after = next && profileKey(next)
+  try {
+    if (before && JSON.stringify(await tx.store.get(before)) !== JSON.stringify(copyProfile(previous!))) {
+      throw new PlanError('This character changed in another tab. Reopen the roster.')
+    }
+    if (after && after !== before && await tx.store.getKey(after) !== undefined) {
+      throw new PlanError('This character is already on your roster for that realm.')
+    }
+    if (after && next) await tx.store.put(copyProfile(next), after)
+    if (before && before !== after) await tx.store.delete(before)
+    await tx.done
+  } catch (error) {
+    try { tx.abort() } catch { /* The browser may already have aborted the transaction. */ }
+    await tx.done.catch(() => {})
+    throw error
+  }
+}
 
 const stalePlan = 'This plan changed in another tab. Reopen My plans to get the latest version.'
 
@@ -176,6 +214,11 @@ export async function editChecklist(previous: SavedPlan, region: Region, edit: W
     // bosses without having seen each other's changes.
     const plan = decodePlan(await store.get(key))
     if (!plan || plan.saved.name !== previous.name || plan.saved.query !== previous.query) throw new PlanError(stalePlan)
+    if (edit.kind !== 'region') {
+      const before = previous.weekly?.profiles?.[edit.slot]
+      const current = plan.saved.weekly?.profiles?.[edit.slot]
+      if ((before && profileKey(before)) !== (current && profileKey(current))) throw new PlanError(stalePlan)
+    }
     const now = Date.now()
     const weekly = applyWeekly(plan, region, edit, now)
     if (!weekly) throw new PlanError('The checklist changed or a new week started. Check the latest counts and try again.')

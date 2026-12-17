@@ -461,6 +461,54 @@ input::placeholder { color: #bfb9ad; }
 }
 .plan-sections button:hover, .drop-actions button:hover { background-color: #64431f75; color: var(--gold); }
 .plan-sections svg, .drop-actions svg { width: 16px; }
+.plan-sections.plan-nav { grid-template-columns: .85fr 1.35fr 1fr .85fr; }
+.character-book, .roster-editor {
+  display: grid; gap: 13px; overflow-wrap: anywhere;
+  animation: reveal .15s ease-out; text-shadow: 1px 1px 2px var(--black);
+}
+.character-book > *, .roster-editor > * { min-width: 0; }
+.character-book h3 { font-size: 19px; color: var(--gold); }
+.character-book .muted, .character-book small { font-size: 15px; }
+.character-book .empty { color: var(--gold); text-align: center; background: #070604b0; }
+.character-book [role=status], .clear-member { color: var(--gold); }
+.character-book .paging { margin: 0; }
+.member-list { max-height: min(45dvh, 410px); min-height: 0; }
+.member-row { display: flex; align-items: center; }
+.member-row + .member-row { border-top: 1px solid #82776277; }
+.member-row .plan-tools { flex-direction: row; }
+.member-row button:focus-visible { outline-offset: -2px; }
+.member-info, .pick-member, .roster-link {
+  display: flex; align-items: center; gap: 8px; min-width: 0; text-align: left;
+  color: var(--gold); font: 600 16px/1.2 var(--body);
+}
+.member-info { flex: 1; padding: 10px 12px; }
+.member-info strong { font-size: 18px; }
+.member-info .muted { font-weight: 500; margin-top: 3px; }
+.member-info svg { flex: none; margin-left: auto; width: 16px; }
+.member-info:hover, .member-info[aria-pressed=true], .pick-member:hover { background-color: #64431f75; }
+.member-info[aria-pressed=true] { box-shadow: inset 3px 0 var(--gold); }
+.member-actions { display: grid; grid-template-columns: 1fr 1.5fr; gap: 8px; }
+.roster-editor .field-label { font-size: 17px; margin-bottom: 5px; }
+.roster-editor .filter-trigger span, #roster-class [role=option] {
+  display: flex; align-items: center; gap: 8px; font-weight: 600;
+}
+.roster-editor .filter-trigger img, #roster-class img, .pick-member img {
+  border: 1px solid #bba06a; box-shadow: 0 0 2px black; flex: none;
+}
+/* KEEP: a 248px class menu covered up to 26px of the dialog title.
+   The class picker check in tests/roster.mjs measures the open menu. */
+.roster-editor .filter-menu[role=listbox] {
+  top: auto; bottom: calc(100% + 4px); transform-origin: bottom; max-height: min(208px, 38dvh);
+}
+#roster-class [role=option] { padding-block: 7px; }
+.roster-link { font-size: 15px; gap: 4px; padding-block: 4px; }
+.roster-link:hover, .clear-member:hover { color: var(--ivory); }
+.pick-member { padding: 5px 3px; font-size: 14px; gap: 4px; min-height: 36px; }
+.pick-member.linked { flex: 1; gap: 8px; overflow-wrap: anywhere; }
+.pick-member span { min-width: 0; }
+.pick-member strong { font-size: 17px; }
+.pick-member small { display: block; color: var(--ivory); font-weight: 500; font-size: 14px; }
+.roster-head .pick-member svg { width: 17px; position: static; transform: none; }
 .farming-stats {
   display: grid; gap: 14px; font-variant-numeric: tabular-nums; overflow-wrap: anywhere;
   text-shadow: 1px 1px 2px var(--black);
@@ -736,6 +784,12 @@ body:has(#app[data-starting], main.restoring)::before,
   .plan-bar { margin: -5px 0 4px -4px; }
 }
 @media (max-width: 550px) {
+  .member-actions .game-button { padding-inline: 5px; font-size: 16px; }
+  .member-info { padding-inline: 8px; }
+  .member-row .plan-tools button { width: 34px; }
+  .roster-head .pick-member { padding-inline: 0; }
+  .roster-head .pick-member.linked { gap: 5px; }
+  .roster-head .character-tally { flex: none; }
   .character-table { font-size: 15px; }
   .character-table th, .character-table td { padding: 6px 5px; }
   .character-table thead { font-size: 14px; }
@@ -831,6 +885,9 @@ body:has(#app[data-starting], main.restoring)::before,
   .search-status { font-size: 13px; }
 }
 @media (max-width: 380px) {
+  .plan-nav button svg { display: none; }
+  .member-actions .game-button { font-size: 15px; padding-inline: 3px; }
+  .roster-head .pick-member:not(.linked) svg { display: none; }
   .character-table { font-size: 14px; }
   .character-table thead { font-size: 13px; }
   .character-table th, .character-table td { padding-inline: 3px; }

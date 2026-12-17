@@ -1,12 +1,14 @@
 import type { LoadedPlan } from './plans'
 import { logMissForRuns, weeklyPercent } from './odds'
 import { sourceLabel } from './sources'
+import { canLink, copyProfile, matchesProfile, normalizeName, type Profile } from './roster'
 import { isRegion, weeklyRows, weekStart, type Region, type Weekly, type WeeklyEdit } from './weekly'
 
 export type Entry = {
   slot: number
   key: string
   character: string
+  profile?: Profile
   boss: string
   detail: string
   count: number
@@ -50,6 +52,7 @@ function entry(plan: LoadedPlan, progress: Weekly, slot: number, key: string, co
   const { source, rate } = weeklyRows(plan).find(row => row.key === key)!
   return {
     slot, key, character: progress.names[slot] || 'Character ' + slot,
+    profile: progress.profiles?.[slot],
     boss: source?.boss ?? 'Custom run', detail: source ? sourceLabel(source) : plan.saved.item.name,
     rate, count,
   }
@@ -77,7 +80,9 @@ function record(entries: Entry[], attempt: Entry) {
   let delta = attempt.count
   for (let i = entries.length - 1; i >= 0; i--) {
     const row = entries[i]
-    if (row.slot !== attempt.slot || row.key !== attempt.key) continue
+    // KEEP: a roster slot can change owners. See the same-boss swap and
+    // undo test in roster.test.ts. Never transfer kills between realms.
+    if (row.slot !== attempt.slot || row.key !== attempt.key || normalizeName(row.character) !== normalizeName(attempt.character)) continue
     if (delta > 0) {
       if (row.rate !== attempt.rate) break
       row.count += delta
@@ -101,15 +106,17 @@ export function logEdit(plan: LoadedPlan, next: Weekly, edit: WeeklyEdit, now: n
   seedHistory(plan)
   const previous = plan.saved.weekly
   const latest = plan.saved.log?.latest
-  if (edit.kind === 'region' || edit.kind === 'name') {
+  if (edit.kind === 'region' || edit.kind === 'name' || edit.kind === 'assign') {
     if (latest && previous && latest.week === previous.week && latest.region === previous.region
       && previous.week === weekStart(previous.region, now)) {
       if (edit.kind === 'region') {
         latest.region = next.region
         latest.week = next.week
-      } else {
+      } else if (edit.kind === 'name' || (edit.profile && canLink(previous.names[edit.slot], edit.profile))) {
         for (const row of latest.entries) {
-          if (row.slot === edit.slot) row.character = next.names[edit.slot] || 'Character ' + edit.slot
+          if (row.slot !== edit.slot || row.character !== (previous.names[edit.slot] || 'Character ' + edit.slot)) continue
+          row.character = next.names[edit.slot] || 'Character ' + edit.slot
+          row.profile = next.profiles?.[edit.slot]
         }
       }
     }
@@ -140,7 +147,8 @@ export function historyWeek(value: KillWeek): KillWeek | null {
       || ![row.character, row.boss, row.detail, row.key].every(text => typeof text === 'string' && text.trim())
       || !/^[\w.-]+$/.test(row.key)) return null
     const { slot, key, character, boss, detail, count, rate } = row
-    entries.push({ slot, key, character, boss, detail, count, rate })
+    if (row.profile !== undefined && !matchesProfile(row.profile, character)) return null
+    entries.push({ slot, key, character, boss, detail, count, rate, profile: row.profile && copyProfile(row.profile) })
   }
   return { region: value.region, week: value.week, entries }
 }

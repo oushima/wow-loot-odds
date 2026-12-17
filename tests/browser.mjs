@@ -9,6 +9,7 @@ import { verifyWeekly } from './weekly.mjs'
 import { verifyHistory } from './history.mjs'
 import { verifyObtained } from './obtained.mjs'
 import { verifyStats } from './stats.mjs'
+import { verifyRoster } from './roster.mjs'
 import { preview } from 'vite'
 import checker from 'vnu-jar'
 
@@ -597,6 +598,7 @@ try {
   let backup
   let historyBackup
   let completedBackup
+  let rosterBackup
   for (const engine of [chromium, webkit]) {
     const browser = await engine.launch({ args: engine === chromium ? ['--mute-audio'] : [] })
     try {
@@ -611,7 +613,15 @@ try {
       })
       await verifyStats(browser, url, async (page, width, state = 'farming-stats') => {
         if (!server || engine !== chromium || width !== 1366) return
-        if (state === 'characters') await page.screenshot({ path: output + '/readme.jpg', quality: 92, animations: 'disabled' })
+        const file = output + '/' + state + '.html'
+        await writeFile(file, await page.content())
+        snapshots.push(file)
+      })
+      rosterBackup = await verifyRoster(browser, url, rosterBackup, async (page, state) => {
+        if (!server || engine !== chromium) return
+        if (state === 'roster-desktop') {
+          await page.screenshot({ path: output + '/readme.jpg', quality: 92, animations: 'disabled' })
+        }
         const file = output + '/' + state + '.html'
         await writeFile(file, await page.content())
         snapshots.push(file)

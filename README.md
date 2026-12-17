@@ -2,11 +2,11 @@
 
 [**Open the calculator**](https://oushima.github.io/wow-loot-odds/) · [Farm all three Blackwing Lair bosses](https://oushima.github.io/wow-loot-odds/?item=classic%3A19395&characters=2&weeks=4&kill=a-blackwing_lair-firemaw-n%3A10.69%3A1&kill=a-blackwing_lair-ebonroc-n%3A12.78%3A1&kill=a-blackwing_lair-flamegor-n%3A12.39%3A1)
 
-[![Example character standings with Stormvale leading at 1.38 times the expected drops across 122 attempts](reference/calculator-0ee95c821916.jpg)](https://oushima.github.io/wow-loot-odds/)
+[![A reusable roster with two characters named Moonleaf on different realms, each with a class icon](reference/calculator-1df6e6e9bc02.jpg)](https://oushima.github.io/wow-loot-odds/)
 
-Search **204,636 item IDs**, choose bosses and characters, then **Save plan**. Tick off kills in **Weekly checklist**. When the item drops, **Mark as obtained** records the character, boss and attempt count.
+Save names, realms and classes in **My plans → Roster**. Search **204,636 item IDs**, choose your bosses and **Save plan**. Use **Roster** beside a checklist slot to assign a character.
 
-Open **My plans → Stats → Characters** for attempts, items and [luck by character](reference/sources.md#character-stats) across completed plans. Select a name to see the calculation. **Export all** backs up your plans.
+Use **Mark as obtained** to record a drop. Compare [character stats](reference/sources.md#character-stats) in **My plans → Stats → Characters**. **Export all** backs up the [roster](reference/sources.md#character-roster) and plans.
 
 ### What the odds mean
 

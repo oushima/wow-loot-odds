@@ -27,6 +27,7 @@ const emit = defineEmits<{
   track: [plan: SavedPlan]
   history: [plan: SavedPlan]
   stats: []
+  roster: []
   obtain: [plan: SavedPlan]
   changed: [previous: SavedPlan, next?: SavedPlan]
   resume: [name: string]
@@ -37,6 +38,7 @@ const emit = defineEmits<{
 const plans = shallowRef<LoadedPlan[]>([])
 const completed = ref(props.completed)
 const hasAny = ref(false)
+const hasRoster = ref(false)
 const pages = ref<string[]>([])
 const nextPage = ref<string>()
 const skipped = ref(false)
@@ -96,6 +98,7 @@ async function refresh(path: string[] = [], done = completed.value) {
   const page = await savedPlans(path.at(-1), done)
   completed.value = done
   hasAny.value = page.hasAny
+  hasRoster.value = page.hasRoster
   plans.value = page.plans
   nextPage.value = page.next
   skipped.value = page.skipped
@@ -134,13 +137,15 @@ function transfer(file: File | null) {
       link.download = 'wow-loot-odds-' + date + '.json'
       link.click()
       setTimeout(() => URL.revokeObjectURL(url), 60000)
-      message.value = 'Exported ' + units(result.count, 'plan') + '.'
+      message.value = 'Exported ' + units(result.count, 'plan') + (result.rosterCount ? ' and ' + units(result.rosterCount, 'character') : '') + '.'
       if (result.skipped) error.value = 'Skipped ' + units(result.skipped, 'unreadable plan') + '.'
       return
     }
     if (result.resume) emit('resume', result.resume)
     await refresh([], result.onlyCompleted ?? completed.value)
     message.value = 'Imported ' + units(result.added, 'plan') + '.'
+    if (result.rosterAdded) message.value += ' Added ' + units(result.rosterAdded, 'character') + '.'
+    if (result.rosterSkipped) message.value += ' Kept ' + units(result.rosterSkipped, 'existing character') + '.'
     if (result.renamed) message.value += ' Renamed ' + units(result.renamed, 'plan') + ' to keep both versions.'
     if (result.duplicates) message.value += ' Skipped ' + units(result.duplicates, 'duplicate') + '.'
     if (result.resume) message.value += ' “' + result.resume + '” will open on your next visit.'
@@ -207,9 +212,9 @@ onMounted(() => {
     <p v-if="action === 'save'" class="muted">The last plan you save or open loads on your next visit. Clearing site data removes saved plans.</p>
     <template v-if="action === 'list'">
       <div class="backups">
-        <p class="muted">Export a JSON backup before clearing site data or switching devices. Import keeps your existing plans.</p>
+        <p class="muted">Export your plans and roster before switching devices or clearing site data. Import keeps existing entries.</p>
         <div class="grid grid-cols-2 gap-2">
-          <button type="button" class="game-button" :disabled="busy || !hasAny"
+          <button type="button" class="game-button" :disabled="busy || !(hasAny || hasRoster)"
             @click="transfer(null)"><BaseIcon name="download" />Export all</button>
           <button type="button" class="game-button" :disabled="busy"
             @click="backupFile?.click()"><BaseIcon name="upload" />Import plans</button>
@@ -218,10 +223,13 @@ onMounted(() => {
         <p v-if="message" role="status">{{ message }}</p>
         <p v-if="error" class="error" role="alert">{{ error }}</p>
       </div>
-      <div class="plan-sections" role="group" aria-label="Farming plans">
+      <div class="plan-sections plan-nav" role="group" aria-label="Farming plans">
         <button type="button" :aria-pressed="!completed" :disabled="busy" @click="section(false)">Active</button>
         <button type="button" :aria-pressed="completed" :disabled="busy" @click="section(true)">
           <BaseIcon name="trophy" />Completed
+        </button>
+        <button type="button" aria-label="Character roster" :disabled="busy" @click="emit('roster')">
+          <BaseIcon name="roster" />Roster
         </button>
         <button type="button" aria-label="Farming stats" :disabled="busy" @click="emit('stats')">
           <BaseIcon name="chart" />Stats

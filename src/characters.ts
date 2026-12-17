@@ -1,8 +1,9 @@
 import type { LoadedPlan } from './plans'
 import { legacyWeek, type KillWeek } from './history'
 import { measureLuck } from './luck'
+import { normalizeName as normalize, type Profile } from './roster'
 
-type Rolls = { name: string, attempts: bigint, expected: number }
+type Rolls = { name: string, attempts: bigint, expected: number, profile?: Profile }
 type Character = Rolls & { items: number, ratedItems: number, ratedAttempts: bigint }
 export function newRoster() {
   return {
@@ -11,8 +12,6 @@ export function newRoster() {
   }
 }
 type Roster = ReturnType<typeof newRoster>
-
-const normalize = (text: string) => text.trim().normalize('NFC').toLowerCase()
 
 // Collect a single completed plan, oldest week first. Archive totals and
 // weekly counters overlap with the individual entries and must not be added.
@@ -23,7 +22,7 @@ export function characterFarm(plan: LoadedPlan) {
   let tracked = 0n
   let winningRoll: { person: Rolls, rate: number } | undefined
 
-  function person(slot: number, label: string) {
+  function person(slot: number, label: string, profile?: Profile) {
     const placeholder = 'Character ' + slot
     let name = label.trim()
     if (normalize(name) === normalize(placeholder)) {
@@ -36,6 +35,7 @@ export function characterFarm(plan: LoadedPlan) {
       row = { name: unnamed ? placeholder + ' · ' + saved.name : name, attempts: 0n, expected: 0 }
       people.set(key, row)
     }
+    if (profile) row.profile = profile
     return row
   }
 
@@ -47,8 +47,9 @@ export function characterFarm(plan: LoadedPlan) {
 
   function read(week: KillWeek) {
     for (const entry of week.entries) {
-      const row = person(entry.slot, entry.character)
-      if (win.alreadyLogged && win.slot === entry.slot && win.key === entry.key) {
+      const row = person(entry.slot, entry.character, entry.profile)
+      if (win.alreadyLogged && win.slot === entry.slot && win.key === entry.key
+        && (!win.profile || !entry.profile || normalize(entry.character) === normalize(win.character))) {
         // KEEP: hold one matching roll for the confirmed recipient. Earlier
         // attempts stay with their recorded names. See the corrected-winner test.
         if (winningRoll) add(winningRoll.person, 1, winningRoll.rate)
@@ -61,7 +62,7 @@ export function characterFarm(plan: LoadedPlan) {
   function finish(roster: Roster) {
     const latest = saved.log ? saved.log.latest : legacyWeek(plan)
     if (latest) read(latest)
-    const winner = person(win.slot, win.character)
+    const winner = person(win.slot, win.character, win.profile)
     const rate = win.alreadyLogged ? winningRoll?.rate
       : 'kills' in schedule ? schedule.kills.find(row => row.key === win.key)?.rate : schedule.rate
     if (rate !== undefined) add(winner, 1, rate)
@@ -88,6 +89,7 @@ export function characterFarm(plan: LoadedPlan) {
         name: row.name, attempts: 0n, items: 0, expected: 0, ratedItems: 0, ratedAttempts: 0n,
       }
       result.attempts += row.attempts
+      if (row.profile) result.profile = row.profile
       if (row === winner) result.items++
       if (eligible) {
         result.expected += row.expected

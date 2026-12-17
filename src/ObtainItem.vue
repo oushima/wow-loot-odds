@@ -7,6 +7,8 @@ import { PlanError, readForDrop, setObtained, storageError, type LoadedPlan, typ
 import { sourceLabel } from './sources'
 import { weeklyRows } from './weekly'
 import ItemFilter from './ItemFilter.vue'
+import CharacterRoster from './CharacterRoster.vue'
+import { classColors, copyProfile, fullName, profileKey, type Profile } from './roster'
 import BaseIcon from './BaseIcon.vue'
 
 const props = defineProps<{ saved: SavedPlan }>()
@@ -15,6 +17,8 @@ const plan = shallowRef<LoadedPlan>()
 const slot = ref('')
 const key = ref('')
 const character = ref('')
+const picking = ref(false)
+const member = shallowRef<Profile>()
 const editName = ref(false)
 const boss = ref('')
 const attempts = ref('')
@@ -48,13 +52,30 @@ function loggedChoice(value: boolean) {
 
 function suggestLogged() {
   const previous = plan.value?.saved.log?.latest?.entries
-  loggedChoice(!!previous?.some(row => row.slot === slotNumber.value && row.key === key.value))
+  loggedChoice(!!previous?.some(row => row.slot === slotNumber.value && row.key === key.value
+    && (!member.value || !row.profile || profileKey(member.value) === profileKey(row.profile))))
 }
 
 function chooseCharacter(value: string) {
   slot.value = value
   editName.value = false
+  member.value = plan.value?.saved.weekly?.profiles?.[Number(value)]
   character.value = validSlot.value ? suggestName(Number(slot.value)) : ''
+  suggestLogged()
+}
+
+function chooseMember(profile?: Profile) {
+  picking.value = false
+  member.value = profile
+  editName.value = !profile
+  if (!profile) {
+    character.value = ''
+    return
+  }
+  const slots = plan.value?.saved.weekly?.profiles ?? {}
+  const assigned = Object.keys(slots).find(i => profileKey(slots[i]) === profileKey(profile))
+  if (assigned) slot.value = assigned
+  character.value = fullName(profile)
   suggestLogged()
 }
 
@@ -74,6 +95,7 @@ onMounted(async () => {
     chooseBoss(initial.key)
     const drop = current.saved.obtained
     if (drop) {
+      member.value = drop.profile
       character.value = drop.character
       boss.value = drop.boss
       already.value = drop.alreadyLogged
@@ -91,6 +113,7 @@ async function submit() {
   try {
     const result = await setObtained(saved, {
       slot: Number(slot.value), character: character.value.trim(), key: key.value, boss: boss.value.trim(),
+      ...(member.value && character.value.trim() === fullName(member.value) && { profile: copyProfile(member.value) }),
       detail: selected.value.source ? sourceLabel(selected.value.source) : saved.item.name,
       alreadyLogged: already.value, attempts: Number(attempts.value), at: saved.obtained?.at ?? Date.now(),
     })
@@ -102,7 +125,10 @@ async function submit() {
 </script>
 
 <template>
-  <form class="drop-form" @submit.prevent="submit">
+  <CharacterRoster v-if="picking" picking :current="member"
+    :suggestion="member || /^Character [0-9]+$/.test(character) ? '' : character"
+    @select="chooseMember" @cancel="picking = false" @busy="emit('busy', $event)" />
+  <form v-else class="drop-form" @submit.prevent="submit">
     <div class="weekly-heading flex items-center gap-3">
       <img :src="imageUrl(saved.item)" class="item-icon" alt="" width="42" height="42" referrerpolicy="no-referrer" @error="fallbackIcon">
       <div class="min-w-0">
@@ -112,7 +138,10 @@ async function submit() {
     </div>
     <template v-if="plan">
       <div>
-        <span class="field-label block">Character</span>
+        <div class="field-label flex items-center justify-between">
+          Character
+          <button type="button" class="roster-link" @click="picking = true"><BaseIcon name="roster" />Choose from roster</button>
+        </div>
         <div v-if="plan.schedule.characters > 1 && roster.length && !editName" class="drop-character">
           <ItemFilter id="drop-characters" label="Character" :options="roster" :model-value="slot"
             :selected-label="character" @update:model-value="chooseCharacter" />
@@ -122,10 +151,11 @@ async function submit() {
         <div v-else class="drop-character">
           <input v-if="!roster.length" class="inset slot-field" aria-label="Character number" inputmode="numeric" :value="slot"
             :aria-invalid="!validSlot" @input="chooseCharacter(($event.target as HTMLInputElement).value)">
-          <input class="inset w-full" v-model="character" aria-label="Character name" autocomplete="off" @focus="($event.target as HTMLInputElement).select()" required>
-          <button v-if="editName" type="button" aria-label="Choose from roster" title="Choose from roster"
+          <input class="inset w-full" v-model="character" aria-label="Character name" autocomplete="off" @input="member = undefined" @focus="($event.target as HTMLInputElement).select()" required>
+          <button v-if="editName" type="button" aria-label="Choose plan character" title="Choose plan character"
             @click="editName = false"><BaseIcon name="down" /></button>
         </div>
+        <p v-if="member" :style="{ color: classColors[member.className] }">{{ member.realm }} · {{ member.className }}</p>
       </div>
       <p v-if="!validSlot" class="error" role="alert">Choose a character from 1 to {{ plan.schedule.characters }}.</p>
       <div>

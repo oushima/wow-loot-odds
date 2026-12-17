@@ -3,6 +3,7 @@ import { ref, watch } from 'vue'
 import BaseIcon from './BaseIcon.vue'
 import type { CharacterPage } from './characters'
 import { count, units } from './odds'
+import { classColors } from './roster'
 
 const props = defineProps<{ data: CharacterPage, busy: boolean }>()
 defineEmits<{ page: [number] }>()
@@ -36,7 +37,11 @@ watch(() => props.data, () => {
             <tr class="character-row" :class="{ leader: row.leader }" @click="expanded = expanded === i ? undefined : i">
               <th scope="row">
                 <button type="button" :aria-expanded="expanded === i" :aria-label="'Stats for ' + row.name">
-                  <BaseIcon name="right" /><span>{{ row.name }}</span>
+                  <BaseIcon name="right" />
+                  <span v-if="row.profile" :style="{ color: classColors[row.profile.className] }">
+                    {{ row.profile.name }}<small class="block muted">{{ row.profile.realm }} · {{ row.profile.className }}</small>
+                  </span>
+                  <span v-else>{{ row.name }}</span>
                 </button>
               </th>
               <td>{{ count(row.attempts) }}</td>

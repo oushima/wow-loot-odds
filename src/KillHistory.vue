@@ -59,7 +59,7 @@ onMounted(() => load(0))
       <div v-if="drop" class="drop-record">
         <div class="flex items-center gap-2"><BaseIcon name="trophy" />Obtained {{ obtainedDate(drop.at) }}</div>
         <strong>{{ drop.character }} · {{ drop.boss }}</strong>
-        <small>{{ drop.detail }}</small>
+        <small>{{ drop.profile ? drop.profile.className + ' · ' : '' }}{{ drop.detail }}</small>
       </div>
       <LuckComparison v-if="drop" :plan="data.plan" :cumulative="summary.chance" />
       <dl v-else class="lifetime">
@@ -81,7 +81,7 @@ onMounted(() => load(0))
           </button>
           <div v-if="expanded === index" class="rolls">
             <div v-for="(roll, i) in row.entries" :key="i" class="roll">
-              <div><strong>{{ roll.character }} · {{ roll.boss }}</strong><small>{{ roll.detail }}</small></div>
+              <div><strong>{{ roll.character }} · {{ roll.boss }}</strong><small>{{ roll.profile ? roll.profile.className + ' · ' : '' }}{{ roll.detail }}</small></div>
               <span>{{ count(roll.count) }} × {{ roll.rate }}%</span>
             </div>
             <div class="through">Through this week <strong>{{ units(row.through.attempts, 'attempt') }} · {{ row.cumulative }}</strong></div>

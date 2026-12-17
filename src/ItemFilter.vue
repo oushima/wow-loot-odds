@@ -1,6 +1,7 @@
 <script setup lang="ts" vapor>
 import { computed, nextTick, onBeforeUnmount, ref } from 'vue'
 import BaseIcon from './BaseIcon.vue'
+import { classColors, classIcon, type ClassName } from './roster'
 
 const props = defineProps<{
   id: string
@@ -9,6 +10,7 @@ const props = defineProps<{
   modelValue: string
   placeholder?: string
   selectedLabel?: string
+  classIcons?: boolean
 }>()
 const emit = defineEmits<{ 'update:modelValue': [value: string] }>()
 const root = ref<HTMLElement>()
@@ -110,14 +112,19 @@ function keydown(event: KeyboardEvent) {
       :aria-label="label" :aria-expanded="open" :aria-controls="id"
       :aria-activedescendant="open ? optionId(active) : undefined"
       @click="open ? close() : show()" @keydown="keydown">
-      <span>{{ selectedLabel || (!modelValue && placeholder ? placeholder : options[selected][1]) }}</span>
+      <span :style="classIcons && modelValue ? { color: classColors[modelValue as ClassName] } : undefined">
+        <img v-if="classIcons && modelValue" :src="classIcon(modelValue as ClassName)" width="24" height="24" alt="">
+        {{ selectedLabel || (!modelValue && placeholder ? placeholder : options[selected][1]) }}
+      </span>
       <BaseIcon name="down" />
     </button>
     <div ref="list" :id="id" class="filter-menu" role="listbox" :aria-label="label"
       :aria-hidden="!open" :inert="!open">
       <div v-for="([value, name], index) in options" :key="value" :id="optionId(index)"
         role="option" :aria-selected="value === modelValue" :class="{ highlighted: active === index }"
+        :style="classIcons ? { color: classColors[value as ClassName] } : undefined"
         @mousedown.prevent @click="pick(index)">
+        <img v-if="classIcons" :src="classIcon(value as ClassName)" width="26" height="26" alt="">
         {{ name }}
       </div>
     </div>

@@ -1,5 +1,6 @@
 import type { LoadedPlan } from './plans'
 import { logMissForRuns, weeklyPercent } from './odds'
+import { canLink, copyProfile, fullName, matchesProfile, normalizeName, profileKey, validProfile, type Profile } from './roster'
 
 export const regions = {
   us: 'Americas & Oceania',
@@ -33,11 +34,13 @@ export type Weekly = {
   region: Region
   week: number
   names: Record<string, string>
+  profiles?: Record<string, Profile>
   counts: Record<string, number>
 }
 export type WeeklyEdit =
   | { kind: 'region', region: Region }
   | { kind: 'name', slot: number, name: string }
+  | { kind: 'assign', slot: number, profile?: Profile }
   | { kind: 'count', slot: number, key: string, value: number, week: number }
   | { kind: 'step', slot: number, key: string, delta: 1 | -1, week: number }
 
@@ -96,6 +99,15 @@ export function validWeekly(progress: Weekly, plan: LoadedPlan) {
   const { characters } = plan.schedule
   if (!Object.entries(names).every(([slot, name]) =>
     validSlot(slot, characters) && typeof name === 'string' && name.trim())) return false
+  if (progress.profiles !== undefined) {
+    const profiles = progress.profiles
+    if (!profiles || typeof profiles !== 'object' || Array.isArray(profiles)) return false
+    const used = new Set<string>()
+    for (const [slot, profile] of Object.entries(profiles)) {
+      if (!validSlot(slot, characters) || !matchesProfile(profile, names[slot]) || used.has(profileKey(profile))) return false
+      used.add(profileKey(profile))
+    }
+  }
   const limits = new Map(targets(plan).map(row => [row.key, row.runs]))
   return Object.entries(counts).every(([cell, value]) => {
     const [slot, key, extra] = cell.split(':')
@@ -113,6 +125,9 @@ export function reconcileWeekly(previous: Weekly, plan: LoadedPlan, now: number)
   for (const [slot, name] of Object.entries(names)) {
     if (validSlot(slot, plan.schedule.characters)) result.names[slot] = name
   }
+  for (const [slot, profile] of Object.entries(previous.profiles ?? {})) {
+    if (result.names[slot]) (result.profiles ??= {})[slot] = profile
+  }
   for (const [cell, count] of Object.entries(counts)) {
     const [slot, key] = cell.split(':')
     const limit = limits.get(key)
@@ -129,11 +144,42 @@ export function applyWeekly(plan: LoadedPlan, region: Region, edit: WeeklyEdit, 
   if (edit.kind === 'region') return { ...progress, region: edit.region, week: weekStart(edit.region, now) }
   if (!validSlot(String(edit.slot), plan.schedule.characters)) return null
   if (edit.kind === 'name') {
+    if (progress.profiles?.[edit.slot]) return null
     const names = { ...progress.names }
     const name = edit.name.trim()
     if (name) names[edit.slot] = name
     else delete names[edit.slot]
     return { ...progress, names }
+  }
+  if (edit.kind === 'assign') {
+    const { slot, profile } = edit
+    if (profile && (!validProfile(profile) || Object.entries(progress.profiles ?? {}).some(
+      ([other, member]) => Number(other) !== slot && profileKey(member) === profileKey(profile)))) return null
+    const names = { ...progress.names }
+    const profiles = { ...progress.profiles }
+    const counts = { ...progress.counts }
+    const previous = names[slot]
+    if (profile) {
+      profiles[slot] = copyProfile(profile)
+      names[slot] = fullName(profile)
+    } else {
+      delete profiles[slot]
+      delete names[slot]
+    }
+    if (!profile || !canLink(previous, profile) || (!previous && !Object.keys(counts).some(cell => cell.startsWith(slot + ':')))) {
+      for (const cell in counts) if (cell.startsWith(slot + ':')) delete counts[cell]
+      const last = plan.saved.log?.latest
+      if (profile && last?.week === progress.week && last.region === region) {
+        const limits = new Map(targets(plan).map(row => [row.key, row.runs]))
+        for (const entry of last.entries) {
+          const limit = limits.get(entry.key)
+          if (!limit || entry.slot !== slot || normalizeName(entry.character) !== profileKey(profile)) continue
+          const cell = slot + ':' + entry.key
+          counts[cell] = Math.min(limit, (counts[cell] ?? 0) + entry.count)
+        }
+      }
+    }
+    return { ...progress, names, profiles, counts }
   }
   const row = targets(plan).find(row => row.key === edit.key)
   if (progress.week !== edit.week || !row) return null

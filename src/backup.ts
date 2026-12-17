@@ -3,15 +3,16 @@ import { scheduleParams } from './odds'
 import { decodePlan, nameKey, PlanError, type SavedPlan } from './plans'
 import type { Source } from './sources'
 import { currentWeekly } from './weekly'
+import { copyProfile, profileKey, validProfile, type Profile } from './roster'
 import { archive, historyWeek, legacyWeek, newLog, totals, type ArchivedWeek, type KillWeek } from './history'
 
 const format = 'wow-loot-odds'
 const version = 1
 type PortablePlan = Omit<SavedPlan, 'log'> & { history?: KillWeek[] }
-export type Backup = { format: string, version: number, last: string | null, plans: PortablePlan[] }
+export type Backup = { format: string, version: number, last: string | null, plans: PortablePlan[], roster?: Profile[] }
 export type TransferResult =
-  | { file: Blob, count: number, skipped: number }
-  | { added: number, duplicates: number, renamed: number, resume?: string, onlyCompleted?: boolean }
+  | { file: Blob, count: number, skipped: number, rosterCount: number }
+  | { added: number, duplicates: number, renamed: number, resume?: string, onlyCompleted?: boolean, rosterAdded: number, rosterSkipped: number }
   | { error: string }
 
 function validText(value: unknown): value is string {
@@ -52,17 +53,23 @@ function portable(value: unknown): SavedPlan | null {
   const { id, edition, group, quality, icon } = item
   const progress = record.weekly && currentWeekly(record.weekly, Date.now())
   const drop = record.obtained
+  // KEEP: old plans omit profile properties. Adding empty fields broke
+  // the existing obtained and weekly backup round-trip tests.
+  const profiles = progress?.profiles && Object.fromEntries(
+    Object.entries(progress.profiles).map(([slot, member]) => [slot, copyProfile(member)]))
   return {
     name: name.trim(), query, item: { id, name: item.name, edition, group, quality, icon },
-    obtained: drop && { slot: drop.slot, character: drop.character, key: drop.key, boss: drop.boss,
+    obtained: drop && { slot: drop.slot, character: drop.character, ...(drop.profile && { profile: copyProfile(drop.profile) }),
+      key: drop.key, boss: drop.boss,
       detail: drop.detail, attempts: drop.attempts, alreadyLogged: drop.alreadyLogged, at: drop.at },
-    weekly: progress && { region: progress.region, week: progress.week, names: progress.names, counts: progress.counts },
+    weekly: progress && { region: progress.region, week: progress.week, names: progress.names, counts: progress.counts,
+      ...(profiles && { profiles }) },
     choices: choices.map(({ key, boss, instance, modes, rate, credit, pooled, sample }) =>
       ({ key, boss, instance, modes, rate, credit, pooled, sample })),
   }
 }
 
-export function makeBackup(records: Map<string, SavedPlan>, last?: string, past = new Map<string, KillWeek[]>()): Backup {
+export function makeBackup(records: Map<string, SavedPlan>, last?: string, past = new Map<string, KillWeek[]>(), roster: Profile[] = []): Backup {
   const plans: PortablePlan[] = []
   let resume = null
   for (const [key, record] of records) {
@@ -78,8 +85,8 @@ export function makeBackup(records: Map<string, SavedPlan>, last?: string, past 
     plans.push(history.length ? { ...plan, history } : plan)
     if (key === last && !plan.obtained) resume = plan.name
   }
-  if (!plans.length) throw new PlanError('There are no readable plans to export.')
-  return { format, version, last: resume, plans }
+  if (!plans.length && !roster.length) throw new PlanError('There are no readable plans or characters to export.')
+  return { format, version, last: resume, plans, roster: roster.length ? roster : undefined }
 }
 
 export function parseBackup(text: string): Backup {
@@ -91,7 +98,12 @@ export function parseBackup(text: string): Backup {
   }
   if (data?.format !== format) throw new PlanError('Choose a backup exported from WoW Loot Odds.')
   if (data.version !== version) throw new PlanError('This backup version is not supported. No plans were imported.')
-  if (!Array.isArray(data.plans) || !data.plans.length) throw new PlanError('This backup contains no plans.')
+  if (data.roster !== undefined && (!Array.isArray(data.roster) || !data.roster.every(validProfile))) {
+    throw new PlanError('Invalid character roster. No changes were made.')
+  }
+  const roster = data.roster?.map(copyProfile)
+  if (roster && new Set(roster.map(profileKey)).size !== roster.length) throw new PlanError('Duplicate character in this backup.')
+  if (!Array.isArray(data.plans) || (!data.plans.length && !roster?.length)) throw new PlanError('This backup contains no plans or characters.')
   const names = new Set<string>()
   const plans = data.plans.map((record, i) => {
     const plan = portable(record)
@@ -122,7 +134,7 @@ export function parseBackup(text: string): Backup {
   if (data.last !== null && (!validText(data.last) || !plans.some(plan => !plan.obtained && nameKey(plan.name) === nameKey(data.last!)))) {
     throw new PlanError('The last plan is missing from this backup. No plans were imported.')
   }
-  return { format, version, plans, last: data.last }
+  return { format, version, plans, last: data.last, roster }
 }
 
 export function restoreHistory({ history, ...record }: PortablePlan) {

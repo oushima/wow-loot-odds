@@ -1,6 +1,7 @@
 <script setup lang="ts" vapor>
 const paths = {
   bookmark: 'M6 3h12v18l-6-4-6 4z',
+  roster: 'M15 20v-2a5 5 0 0 0-5-5H7a5 5 0 0 0-5 5v2m20 0v-2a5 5 0 0 0-4-5M8.5 3a3.5 3.5 0 1 0 0 7 3.5 3.5 0 0 0 0-7M16 3a3.5 3.5 0 0 1 0 7',
   trophy: 'M6 3h12v5c0 5-3 7-6 7s-6-2-6-7zM6 5H2c0 5 2 7 5 7m11-7h4c0 5-2 7-5 7m-5 3v6m-5 0h10',
   history: 'M3 11a9 9 0 1 1 2.5 7.3M3 5v6h6m3-4v5l3 2',
   checklist: 'M3 6l2 2 4-5m3 3h9M3 13l2 2 4-5m3 3h9M3 20l2 2 4-5m3 3h9',

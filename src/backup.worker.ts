@@ -1,5 +1,6 @@
 import { makeBackup, mergeBackup, parseBackup, restoreHistory, type TransferResult } from './backup'
 import type { KillWeek } from './history'
+import { profileKey } from './roster'
 import { completedChanged, database, nameKey, PlanError } from './plans'
 
 // File I/O, JSON and the full collection stay in this short-lived worker.
@@ -8,11 +9,12 @@ async function transfer(file: File | null): Promise<TransferResult> {
   const backup = file ? parseBackup(await file.text()) : null
   const db = await database()
   if (!backup) {
-    const tx = db.transaction(['plans', 'completed', 'preferences', 'history'])
+    const tx = db.transaction(['plans', 'completed', 'preferences', 'history', 'roster'])
     const store = tx.objectStore('plans')
     const completed = tx.objectStore('completed')
-    const [activeKeys, active, doneKeys, done, last] = await Promise.all([
+    const [activeKeys, active, doneKeys, done, last, roster] = await Promise.all([
       store.getAllKeys(), store.getAll(), completed.getAllKeys(), completed.getAll(), tx.objectStore('preferences').get('last'),
+      tx.objectStore('roster').getAll(),
     ])
     const keys = activeKeys.concat(doneKeys)
     const rows = active.concat(done)
@@ -24,18 +26,20 @@ async function transfer(file: File | null): Promise<TransferResult> {
       const weeks = await tx.objectStore('history').getAll(range)
       past.set(log.id, weeks)
     }))
-    const data = makeBackup(new Map(keys.map((key, index) => [key, rows[index]])), last, past)
+    const data = makeBackup(new Map(keys.map((key, index) => [key, rows[index]])), last, past, roster)
     const blob = new Blob([JSON.stringify(data)], { type: 'application/json' })
-    return { file: blob, count: data.plans.length, skipped: rows.length - data.plans.length }
+    return { file: blob, count: data.plans.length, skipped: rows.length - data.plans.length, rosterCount: roster.length }
   }
 
-  const tx = db.transaction(['plans', 'completed', 'preferences', 'history'], 'readwrite')
+  const tx = db.transaction(['plans', 'completed', 'preferences', 'history', 'roster'], 'readwrite')
   const store = tx.objectStore('plans')
   const completed = tx.objectStore('completed')
   const prefs = tx.objectStore('preferences')
   try {
-    const [activeKeys, active, doneKeys, done] = await Promise.all([
+    const roster = tx.objectStore('roster')
+    const [activeKeys, active, doneKeys, done, rosterKeys] = await Promise.all([
       store.getAllKeys(), store.getAll(), completed.getAllKeys(), completed.getAll(),
+      roster.getAllKeys(),
     ])
     const keys = activeKeys.concat(doneKeys)
     const rows = active.concat(done)
@@ -45,6 +49,14 @@ async function transfer(file: File | null): Promise<TransferResult> {
     // write must leave the entire collection and resume preference unchanged.
     const { additions, duplicates, renamed, resume } = mergeBackup(local, backup)
     const writes: Promise<unknown>[] = []
+    const existing = new Set(rosterKeys)
+    let rosterAdded = 0
+    for (const profile of backup.roster ?? []) {
+      const key = profileKey(profile)
+      if (existing.has(key)) continue
+      writes.push(roster.add(profile, key))
+      rosterAdded++
+    }
     let completedCount = 0
     for (const [key, record] of additions) {
       const { plan, weeks } = restoreHistory(record)
@@ -57,7 +69,8 @@ async function transfer(file: File | null): Promise<TransferResult> {
     await Promise.all([...writes, tx.done])
     if (completedCount) completedChanged()
     const onlyCompleted = additions.size ? completedCount === additions.size : undefined
-    return { added: additions.size, duplicates, renamed, resume, onlyCompleted }
+    return { added: additions.size, duplicates, renamed, resume, onlyCompleted, rosterAdded,
+      rosterSkipped: (backup.roster?.length ?? 0) - rosterAdded }
   } catch (error) {
     try { tx.abort() } catch { /* The browser may already have aborted the transaction. */ }
     await tx.done.catch(() => {})

@@ -2,6 +2,8 @@
 import { computed, onMounted, ref, shallowRef } from 'vue'
 import BaseIcon from './BaseIcon.vue'
 import ItemFilter from './ItemFilter.vue'
+import CharacterRoster from './CharacterRoster.vue'
+import { canLink, classColors, classIcon, fullName, type Profile } from './roster'
 import { fallbackIcon, imageUrl } from './catalog'
 import { count, units } from './odds'
 import { editChecklist, PlanError, readChecklist, storageError, type LoadedPlan, type SavedPlan } from './plans'
@@ -23,6 +25,8 @@ const saving = ref(0)
 // KEEP: a reset or another slot's save can redraw the roster while a name is
 // being typed. Preserve that draft until commit. See verifyObtained.
 const nameDrafts = ref<Record<number, string>>({})
+const picking = ref<number>()
+const replacing = shallowRef<{ profile?: Profile }>()
 const rows = computed(() => plan.value ? weeklyRows(plan.value) : [])
 const progress = computed(() => {
   const saved = plan.value?.saved.weekly
@@ -44,7 +48,7 @@ const characters = computed(() => {
       const detail = row.source ? sourceLabel(row.source) : plan.value?.saved.item.name
       return { ...row, completed, boss, detail, label: boss + ' for ' + label + ', ' + detail }
     })
-    return { slot, name, label, bosses, ...remainingOdds(bosses) }
+    return { slot, name, label, profile: progress.value?.profiles?.[slot], bosses, ...remainingOdds(bosses) }
   })
 })
 const reset = computed(() => region.value && nextReset(region.value, props.now))
@@ -101,6 +105,19 @@ function turn(delta: number) {
   list.value?.scrollTo(0, 0)
 }
 
+const chosen = computed(() => characters.value.find(row => row.slot === picking.value))
+async function assign(profile?: Profile) {
+  const row = chosen.value
+  if (!row || saving.value) return
+  if (row.done && !replacing.value && (!profile || !canLink(row.name, profile))) {
+    replacing.value = { profile }
+    return
+  }
+  await commit({ kind: 'assign', slot: row.slot, profile })
+  picking.value = undefined
+  replacing.value = undefined
+}
+
 onMounted(async () => {
   try { await refresh() } catch (reason) {
     error.value = reason instanceof PlanError ? reason.message : storageError
@@ -109,7 +126,17 @@ onMounted(async () => {
 </script>
 
 <template>
-  <div class="checklist">
+  <div v-if="replacing && chosen" class="character-book">
+    <h3>Change character</h3>
+    <p>Keep {{ chosen.label }}’s kills in history and switch this slot to {{ replacing.profile ? fullName(replacing.profile) : 'a typed name' }}? Only the selected character’s kills will count toward this slot.</p>
+    <div class="member-actions">
+      <button type="button" class="game-button" @click="replacing = undefined">Cancel</button>
+      <button type="button" class="game-button" @click="assign(replacing.profile)">Switch character</button>
+    </div>
+  </div>
+  <CharacterRoster v-else-if="chosen" picking :character-slot="chosen.slot" :current="chosen.profile" :suggestion="chosen.profile ? '' : chosen.name"
+    :assigned="progress?.profiles" @busy="emit('busy', $event)" @select="assign" @cancel="picking = undefined" />
+  <div v-else class="checklist">
     <template v-if="plan && summary">
       <div class="weekly-heading flex items-center gap-3">
         <img :src="imageUrl(plan.saved.item)" class="item-icon" alt="" width="42" height="42" referrerpolicy="no-referrer" @error="fallbackIcon">
@@ -144,7 +171,17 @@ onMounted(async () => {
       <div class="source-scroll roster" ref="list" :inert="!region">
         <section v-for="character in characters" :key="character.slot" :aria-label="character.label">
           <div class="roster-head flex items-center gap-2">
-            <label class="relative min-w-0 flex-1">
+            <button type="button" class="pick-member" :class="{ linked: character.profile }"
+              :aria-label="'Choose from roster for character ' + character.slot" title="Choose from roster"
+              @click="picking = character.slot">
+              <template v-if="character.profile">
+                <img :src="classIcon(character.profile.className)" alt="" width="32" height="32">
+                <span><strong :style="{ color: classColors[character.profile.className] }">{{ character.profile.name }}</strong>
+                  <small>{{ character.profile.realm }} · {{ character.profile.className }}</small></span>
+              </template>
+              <template v-else><BaseIcon name="roster" />Roster</template>
+            </button>
+            <label v-if="!character.profile" class="relative min-w-0 flex-1">
               <input class="inset w-full" type="text" autocomplete="off" :aria-label="'Name for character ' + character.slot"
                 :value="nameDrafts[character.slot] ?? character.name" :placeholder="'Character ' + character.slot"
                 @input="nameDrafts[character.slot] = ($event.target as HTMLInputElement).value"

@@ -2,10 +2,12 @@ import type { LoadedPlan } from './plans'
 import { legacyWeek, totals } from './history'
 import { logMissForRuns, weeklyPercent } from './odds'
 import { weeklyRows } from './weekly'
+import { matchesProfile, type Profile } from './roster'
 
 export type Obtained = {
   slot: number
   character: string
+  profile?: Profile
   key: string
   boss: string
   detail: string
@@ -15,6 +17,7 @@ export type Obtained = {
 }
 
 export function validDrop(value: Obtained, plan: LoadedPlan) {
+  if (value?.profile !== undefined && !matchesProfile(value.profile, value.character)) return false
   if (!value || !Number.isSafeInteger(value.slot) || value.slot < 1 || value.slot > plan.schedule.characters
     || !Number.isSafeInteger(value.attempts) || value.attempts < 1
     || !Number.isSafeInteger(value.at) || value.at <= 0 || !Number.isFinite(new Date(value.at).getTime())
