@@ -3,10 +3,12 @@ import { scheduleParams } from './odds'
 import { decodePlan, nameKey, PlanError, type SavedPlan } from './plans'
 import type { Source } from './sources'
 import { currentWeekly } from './weekly'
+import { archive, historyWeek, legacyWeek, newLog, totals, type ArchivedWeek, type KillWeek } from './history'
 
 const format = 'wow-loot-odds'
 const version = 1
-export type Backup = { format: string, version: number, last: string | null, plans: SavedPlan[] }
+type PortablePlan = Omit<SavedPlan, 'log'> & { history?: KillWeek[] }
+export type Backup = { format: string, version: number, last: string | null, plans: PortablePlan[] }
 export type TransferResult =
   | { file: Blob, count: number, skipped: number }
   | { added: number, duplicates: number, renamed: number, resume?: string }
@@ -57,13 +59,20 @@ function portable(value: unknown): SavedPlan | null {
   }
 }
 
-export function makeBackup(records: Map<string, SavedPlan>, last?: string): Backup {
-  const plans: SavedPlan[] = []
+export function makeBackup(records: Map<string, SavedPlan>, last?: string, past = new Map<string, KillWeek[]>()): Backup {
+  const plans: PortablePlan[] = []
   let resume = null
   for (const [key, record] of records) {
     const plan = portable(record)
     if (!plan || nameKey(plan.name) !== key) continue
-    plans.push(plan)
+    // KEEP: project archived rows here so backup callers cannot include cached
+    // totals. The history round-trip test supplies raw IndexedDB records.
+    const history = record.log ? (past.get(record.log.id) ?? []).map(({ region, week, entries }) =>
+      ({ region, week, entries })) : []
+    if (history.length !== (record.log?.archived ?? 0)) throw new PlanError('Could not read the full kill history.')
+    const latest = record.log ? record.log.latest : legacyWeek(decodePlan(record)!)
+    if (latest) history.push(latest)
+    plans.push(history.length ? { ...plan, history } : plan)
     if (key === last) resume = plan.name
   }
   if (!plans.length) throw new PlanError('There are no readable plans to export.')
@@ -87,7 +96,24 @@ export function parseBackup(text: string): Backup {
       throw new PlanError('Check plan ' + (i + 1) + ' in the backup. No plans were imported.')
     }
     names.add(nameKey(plan.name))
-    return plan
+    // Older files only contain the last known checklist. Capture that week's
+    // actual counts before the active checklist is reset on the destination.
+    const rows = record.history
+    if (rows === undefined) {
+      const week = legacyWeek(decodePlan(record)!)
+      return week ? { ...plan, history: [week] } : plan
+    }
+    const invalid = 'Invalid kill history in plan ' + (i + 1) + '. No plans were imported.'
+    if (!Array.isArray(rows) || !rows.length) throw new PlanError(invalid)
+    let attempts = 0
+    const history = rows.map(row => {
+      const week = historyWeek(row)
+      if (!week) throw new PlanError(invalid)
+      attempts += totals(week).attempts
+      if (!Number.isSafeInteger(attempts)) throw new PlanError(invalid)
+      return week
+    })
+    return { ...plan, history }
   })
   if (data.last !== null && (!validText(data.last) || !names.has(nameKey(data.last)))) {
     throw new PlanError('The last plan is missing from this backup. No plans were imported.')
@@ -95,16 +121,30 @@ export function parseBackup(text: string): Backup {
   return { format, version, plans, last: data.last }
 }
 
-function sameFarm(existing: SavedPlan, incoming: SavedPlan) {
+export function restoreHistory({ history, ...record }: PortablePlan) {
+  const plan: SavedPlan = record
+  const weeks: ArchivedWeek[] = []
+  if (history?.length) {
+    const log = newLog()
+    for (const week of history) {
+      if (log.latest) weeks.push(archive(log))
+      log.latest = week
+    }
+    plan.log = log
+  }
+  return { plan, weeks }
+}
+
+function sameFarm(existing: SavedPlan, incoming: PortablePlan) {
   if (existing?.query !== incoming.query) return false
   const plan = portable(existing)
   // An older backup must not undo newer checks or create a copy of the same farm.
   return plan && JSON.stringify({ ...plan, name: incoming.name, weekly: undefined })
-    === JSON.stringify({ ...incoming, weekly: undefined })
+    === JSON.stringify({ ...incoming, weekly: undefined, history: undefined })
 }
 
 export function mergeBackup(local: Map<string, SavedPlan>, backup: Backup) {
-  const additions = new Map<string, SavedPlan>()
+  const additions = new Map<string, PortablePlan>()
   const reserved = new Set(backup.plans.map(plan => nameKey(plan.name)))
   let renamed = 0
   for (const plan of backup.plans) {

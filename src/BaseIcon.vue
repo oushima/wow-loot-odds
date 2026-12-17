@@ -1,6 +1,7 @@
 <script setup lang="ts" vapor>
 const paths = {
   bookmark: 'M6 3h12v18l-6-4-6 4z',
+  history: 'M3 11a9 9 0 1 1 2.5 7.3M3 5v6h6m3-4v5l3 2',
   checklist: 'M3 6l2 2 4-5m3 3h9M3 13l2 2 4-5m3 3h9M3 20l2 2 4-5m3 3h9',
   download: 'M12 3v12m-5-5 5 5 5-5M3 15v5h18v-5',
   upload: 'M12 15V3m-5 5 5-5 5 5M3 15v5h18v-5',

@@ -6,6 +6,7 @@ import { verifyCountAlignment } from './alignment.mjs'
 import { verifyPlans, verifyPlanSafety } from './plans.mjs'
 import { verifyBackups } from './backups.mjs'
 import { verifyWeekly } from './weekly.mjs'
+import { verifyHistory } from './history.mjs'
 import { preview } from 'vite'
 import checker from 'vnu-jar'
 
@@ -592,11 +593,13 @@ async function verifyCatalog(p, click, fits, html) {
 
 try {
   let backup
+  let historyBackup
   for (const engine of [chromium, webkit]) {
     const browser = await engine.launch({ args: engine === chromium ? ['--mute-audio'] : [] })
     try {
       for (const size of sizes) await verify(browser, ...size)
       backup = await verifyBackups(browser, url, backup)
+      historyBackup = await verifyHistory(browser, url, historyBackup)
       await verifyWeekly(browser, url, async (page, state) => {
         if (!server || engine !== chromium) return
         if (state === 'weekly-example') {

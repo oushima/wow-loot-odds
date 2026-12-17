@@ -443,7 +443,7 @@ input::placeholder { color: #bfb9ad; }
 .plan-row .item strong { font-size: 17px; }
 .plan-row .item .muted { font-size: 14px; margin-top: 3px; }
 .plan-row button:focus-visible { outline-offset: -2px; }
-.plan-tools { grid-column: 2; grid-row: 1 / 3; }
+.plan-tools { grid-column: 2; grid-row: 1 / 4; }
 .plan-tools button { display: grid; place-items: center; width: 40px; height: 40px; color: var(--ivory); }
 .plan-tools button:last-child { color: #ff9985; }
 .plan-tools button:hover { background-color: #64431f8a; }
@@ -462,8 +462,11 @@ input::placeholder { color: #bfb9ad; }
 .track-plan svg { flex: none; width: 17px; }
 .track-plan:hover { color: var(--ivory); background-color: #64431f75; }
 .plan-row .track-plan { font-size: 15px; border-top: 1px solid #82776233; }
-.weekly-shortcut { border-block: 1px solid #82776277; margin-block: -4px; }
-.weekly-shortcut .track-plan { padding-inline: 1px; }
+.farm-links { border-block: 1px solid #82776277; margin-block: -4px; }
+.farm-links .track-plan { padding-inline: 1px; }
+.past-link { border-top: 1px solid #82776255; font-size: 15px; }
+.past-link span { margin-left: auto; color: var(--ivory); text-align: right; font-variant-numeric: tabular-nums; }
+.plan-row .past-link svg:last-child { display: none; }
 .dialog-body:has(.checklist) { display: flex; flex-direction: column; }
 .dialog-body:has(.checklist) > div:first-child { flex: none; }
 .checklist { display: flex; flex-direction: column; gap: 12px; min-height: 0; animation: reveal .15s ease-out; }
@@ -511,6 +514,36 @@ input::placeholder { color: #bfb9ad; }
 .run-count .minus { background-image: url('./art/minus.webp'); }
 .run-count .plus { background-image: url('./art/plus.webp'); }
 .checklist .paging { margin: 0; }
+.week-foot .game-button { flex: 1; padding-inline: 5px; }
+.kill-log { color: var(--ivory); font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.kill-log .muted, .kill-log .empty { font-size: 15px; }
+.kill-log .empty { background: #070604b0; text-align: center; }
+.lifetime {
+  display: grid; grid-template-columns: 1fr 1fr; text-align: center; padding: 10px 0;
+  background: #0c0804d9; border: 2px ridge #8e7853; color: var(--muted);
+}
+.lifetime div + div { border-left: 1px solid #846d4f; }
+.lifetime dd { color: var(--gold); font: 700 28px/1.2 var(--display); }
+.week-line {
+  display: grid; grid-template-columns: minmax(0, 1fr) minmax(48px, .34fr) minmax(84px, .45fr);
+  gap: 5px; width: 100%; padding: 8px 13px 8px 9px; align-items: center; text-align: right;
+}
+.week-line > :first-child { text-align: left; }
+.log-head { font-size: 15px; color: var(--gold); background: #583a1f96; }
+.log-row { border-top: 1px solid #82776277; }
+.log-row button[aria-expanded=true], .log-row button:hover { background-color: #64431f66; }
+.log-row button:focus-visible { outline-offset: -2px; }
+.week-date { display: flex; align-items: center; gap: 7px; }
+.week-date svg { width: 16px; flex: none; color: var(--gold); transition: transform .18s ease-out; }
+.week-line[aria-expanded=true] svg { transform: rotate(90deg); }
+.log-row small { display: block; font-size: 14px; color: var(--muted); }
+.week-line strong { color: #b6ec85; }
+.rolls { font-size: 15px; padding: 0 13px; animation: reveal .15s ease-out; }
+.roll, .through { display: flex; align-items: center; justify-content: space-between; gap: 9px; padding: 8px 0; }
+.roll span { flex: none; font-size: 14px; }
+.roll + .roll, .through { border-top: 1px solid #82776255; }
+.through { color: var(--muted); }
+.through strong { color: var(--gold); text-align: right; }
 @keyframes reveal { from { opacity: 0; } }
 body:has(#app[data-starting], main.restoring)::before,
 #app:has(main.restoring) { visibility: hidden; }
@@ -599,6 +632,15 @@ body:has(#app[data-starting], main.restoring)::before,
   .plan-bar { margin: -5px 0 4px -4px; }
 }
 @media (max-width: 550px) {
+  .week-line { font-size: 15px; padding-inline: 6px 9px; }
+  .week-date { gap: 3px; }
+  .log-head, .log-row small { font-size: 13px; }
+  .rolls { padding-inline: 9px; font-size: 14px; }
+  .lifetime { font-size: 14px; }
+  .lifetime dd { font-size: 24px; }
+  .week-foot .game-button { font-size: 15px; padding: 0 2px; }
+  .kill-log .week-foot { display: grid; grid-template-columns: 1.5fr 1fr; }
+  .plan-row .past-link { flex-wrap: wrap; }
   .remaining-odds { padding: 6px 8px; font-size: 15px; }
   .remaining-odds strong { font-size: 21px; }
   .plan-row .weekly-progress small { font-size: 13px; }

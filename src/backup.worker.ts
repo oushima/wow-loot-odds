@@ -1,4 +1,5 @@
-import { makeBackup, mergeBackup, parseBackup, type TransferResult } from './backup'
+import { makeBackup, mergeBackup, parseBackup, restoreHistory, type TransferResult } from './backup'
+import type { KillWeek } from './history'
 import { database, nameKey, PlanError } from './plans'
 
 // File I/O, JSON and the full collection stay in this short-lived worker.
@@ -7,17 +8,25 @@ async function transfer(file: File | null): Promise<TransferResult> {
   const backup = file ? parseBackup(await file.text()) : null
   const db = await database()
   if (!backup) {
-    const tx = db.transaction(['plans', 'preferences'])
+    const tx = db.transaction(['plans', 'preferences', 'history'])
     const store = tx.objectStore('plans')
     const [keys, rows, last] = await Promise.all([
       store.getAllKeys(), store.getAll(), tx.objectStore('preferences').get('last'),
     ])
-    const data = makeBackup(new Map(keys.map((key, index) => [key, rows[index]])), last)
+    const past = new Map<string, KillWeek[]>()
+    await Promise.all(rows.map(async row => {
+      const log = row?.log
+      if (!log?.archived) return
+      const range = IDBKeyRange.bound([log.id, 1], [log.id, log.archived])
+      const weeks = await tx.objectStore('history').getAll(range)
+      past.set(log.id, weeks)
+    }))
+    const data = makeBackup(new Map(keys.map((key, index) => [key, rows[index]])), last, past)
     const blob = new Blob([JSON.stringify(data)], { type: 'application/json' })
     return { file: blob, count: data.plans.length, skipped: rows.length - data.plans.length }
   }
 
-  const tx = db.transaction(['plans', 'preferences'], 'readwrite')
+  const tx = db.transaction(['plans', 'preferences', 'history'], 'readwrite')
   const store = tx.objectStore('plans')
   const prefs = tx.objectStore('preferences')
   try {
@@ -27,7 +36,13 @@ async function transfer(file: File | null): Promise<TransferResult> {
     // Validate before writing and commit all additions together. A failed
     // write must leave the entire collection and resume preference unchanged.
     const { additions, duplicates, renamed, resume } = mergeBackup(local, backup)
-    const writes = Array.from(additions, ([key, plan]) => store.add(plan, key))
+    const writes: Promise<unknown>[] = []
+    for (const [key, record] of additions) {
+      const { plan, weeks } = restoreHistory(record)
+      writes.push(store.add(plan, key))
+      const log = plan.log
+      if (log) weeks.forEach((week, i) => writes.push(tx.objectStore('history').add(week, [log.id, i + 1])))
+    }
     if (resume) writes.push(prefs.put(nameKey(resume), 'last'))
     await Promise.all([...writes, tx.done])
     return { added: additions.size, duplicates, renamed, resume }

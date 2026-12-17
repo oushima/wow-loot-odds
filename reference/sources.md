@@ -83,6 +83,14 @@ The weekly reset clears counts and keeps character names. Changing region moves 
 
 For example, after killing Firemaw on one character and Ebonroc on another, one Firemaw, one Ebonroc and two Flamegor kills remain. The chance is 1 − (1 − 0.1069) × (1 − 0.1278) × (1 − 0.1239)² = **40.21%**. With no planned kills left, the remaining chance is **0%**.
 
+## Kill history
+
+Each saved plan keeps its own history in this browser. Check off kills to record attempts at the personal rates in effect then. Undo a kill to remove the most recent matching attempt. Editing a rate changes future attempts. Reducing targets or removing a source leaves past kills in the history. Only weeks with recorded kills appear.
+
+Expand a week to see each character, boss, difficulty, rate and count. The weekly chance covers the attempts in that week. The cumulative chance covers every logged attempt through that week, including those from previous resets. For independent rolls the calculation subtracts the product of the unrounded miss probabilities from one. Two attempts at 10% and one at 20% give 1 − 0.9² × 0.8 = **35.20%**. The next roll still has its own rate.
+
+Backups include the full history. Duplicate imports keep local records. Shared links omit the history. Deleting a plan deletes its history, so export a backup first if you want to keep it. Older plans contribute the checklist counts still stored in the browser or backup. Previously discarded weeks cannot be reconstructed.
+
 ## Artwork
 
 World of Warcraft and its artwork belong to Blizzard Entertainment. The [Wrath 3.3.5 interface](https://github.com/s0h2x/WoTLK-3.3.5-UI-Source/tree/9b46c3a60af7d81d31ab39d6810cea2a33c49650/Interface) supplies the game logo, quest-log book and parchment, dragon and gryphon ornaments, dialog borders and controls. The stone tile comes from the [Classic UI](https://github.com/Gethe/wow-ui-textures/tree/classic/FrameGeneral). The background is a still of the [Dark Portal login scene](https://steamcommunity.com/sharedfiles/filedetails/?id=1723782545). This fan calculator is unaffiliated with Blizzard.

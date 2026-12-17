@@ -2,14 +2,16 @@ import { openDB, type DBSchema, type IDBPDatabase } from 'idb'
 import { editions, itemKey, type Item } from './catalog'
 import { scheduleFromLink, type Schedule } from './odds'
 import { matchSources, type Source } from './sources'
+import { logEdit, seedHistory, totals, type ArchivedWeek, type KillLog } from './history'
 import { applyWeekly, isRegion, reconcileWeekly, validWeekly, type Region, type Weekly, type WeeklyEdit } from './weekly'
 
 export type Snapshot = { item: Item, choices: Source[], query: string }
-export type SavedPlan = Snapshot & { name: string, weekly?: Weekly }
+export type SavedPlan = Snapshot & { name: string, weekly?: Weekly, log?: KillLog }
 export type LoadedPlan = { saved: SavedPlan, schedule: Schedule, source?: Source }
 
 interface PlanDatabase extends DBSchema {
   plans: { key: string, value: SavedPlan }
+  history: { key: [string, number], value: ArchivedWeek }
   preferences: { key: 'last' | 'region', value: string }
 }
 
@@ -56,10 +58,13 @@ export function decodePlan(saved?: SavedPlan): LoadedPlan | null {
 let connection: Promise<IDBPDatabase<PlanDatabase>> | undefined
 
 export function database() {
-  connection ??= openDB<PlanDatabase>(databaseName, 1, {
-    upgrade(db) {
-      db.createObjectStore('plans')
-      db.createObjectStore('preferences')
+  connection ??= openDB<PlanDatabase>(databaseName, 2, {
+    upgrade(db, oldVersion) {
+      if (oldVersion < 1) {
+        db.createObjectStore('plans')
+        db.createObjectStore('preferences')
+      }
+      if (oldVersion < 2) db.createObjectStore('history')
     },
     blocking(_old, _next, event) {
       (event.target as IDBDatabase).close()
@@ -107,11 +112,33 @@ export async function readChecklist(name: string) {
   ])
   const plan = decodePlan(record)
   if (!plan) throw new PlanError(stalePlan)
+  seedHistory(plan)
   return { plan, region: plan.saved.weekly?.region ?? (isRegion(preferred) ? preferred : undefined) }
 }
 
+export async function readHistory(name: string, page = 0) {
+  const tx = (await database()).transaction(['plans', 'history'])
+  const plan = decodePlan(await tx.objectStore('plans').get(nameKey(name)))
+  if (!plan) throw new PlanError(stalePlan)
+  seedHistory(plan)
+  const log = plan.saved.log
+  const size = 6
+  const weeks = (log?.archived ?? 0) + (log?.latest ? 1 : 0)
+  const newest = weeks - page * size
+  const rows: ArchivedWeek[] = []
+  if (log && newest > 0) {
+    if (!page && log.latest) rows.push({ ...log.latest, through: totals(log.latest, log.before) })
+    const high = Math.min(newest, log.archived)
+    if (high > 0) {
+      const range = IDBKeyRange.bound([log.id, Math.max(1, newest - size + 1)], [log.id, high])
+      rows.push(...(await tx.objectStore('history').getAll(range, size)).reverse())
+    }
+  }
+  return { saved: plan.saved, rows, weeks, page, pages: Math.ceil(weeks / size) }
+}
+
 export async function editChecklist(previous: SavedPlan, region: Region, edit: WeeklyEdit) {
-  const tx = (await database()).transaction(['plans', 'preferences'], 'readwrite')
+  const tx = (await database()).transaction(['plans', 'preferences', 'history'], 'readwrite')
   const store = tx.objectStore('plans')
   const key = nameKey(previous.name)
   try {
@@ -119,8 +146,12 @@ export async function editChecklist(previous: SavedPlan, region: Region, edit: W
     // bosses without having seen each other's changes.
     const plan = decodePlan(await store.get(key))
     if (!plan || plan.saved.name !== previous.name || plan.saved.query !== previous.query) throw new PlanError(stalePlan)
-    const weekly = applyWeekly(plan, region, edit, Date.now())
+    const now = Date.now()
+    const weekly = applyWeekly(plan, region, edit, now)
     if (!weekly) throw new PlanError('The checklist changed or a new week started. Check the latest counts and try again.')
+    const archived = logEdit(plan, weekly, edit, now)
+    const log = plan.saved.log
+    if (archived && log) await tx.objectStore('history').add(archived, [log.id, log.archived])
     plan.saved.weekly = weekly
     await store.put(plan.saved, key)
     if (edit.kind === 'region') await tx.objectStore('preferences').put(weekly.region, 'region')
@@ -137,7 +168,7 @@ export async function editChecklist(previous: SavedPlan, region: Region, edit: W
 // the previous version before replacing or deleting a plan from another tab.
 async function change(action: 'save' | 'open' | 'rename' | 'delete', previous?: SavedPlan, next?: SavedPlan) {
   const db = await database()
-  const tx = db.transaction(['plans', 'preferences'], 'readwrite')
+  const tx = db.transaction(['plans', 'preferences', 'history'], 'readwrite')
   const plans = tx.objectStore('plans')
   const preferences = tx.objectStore('preferences')
   const before = previous && nameKey(previous.name)
@@ -147,12 +178,17 @@ async function change(action: 'save' | 'open' | 'rename' | 'delete', previous?: 
     if (previous && (!current || current.query !== previous.query || current.name !== previous.name)) {
       throw new PlanError(stalePlan)
     }
-    if (current?.weekly && next) {
+    if (current && next) {
       const updated = decodePlan(next)
-      if (!updated) throw new PlanError(stalePlan)
-      if (updated.schedule.item === new URLSearchParams(current.query).get('item')) {
-        next.weekly = reconcileWeekly(current.weekly, updated, Date.now())
-      }
+      const original = decodePlan(current)
+      if (!updated || !original || updated.schedule.item !== original.schedule.item) throw new PlanError(stalePlan)
+      seedHistory(original)
+      if (current.log) next.log = current.log
+      if (current.weekly) next.weekly = reconcileWeekly(current.weekly, updated, Date.now())
+    }
+    if (action === 'delete' && current?.log?.archived) {
+      const { id, archived } = current.log
+      await tx.objectStore('history').delete(IDBKeyRange.bound([id, 1], [id, archived]))
     }
     if (after && after !== before && await plans.getKey(after) !== undefined) {
       throw new PlanError('A plan already has that name. Choose another name.')

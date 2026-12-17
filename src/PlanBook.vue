@@ -5,6 +5,7 @@ import { units } from './odds'
 import type { TransferResult } from './backup'
 import { weeklyTotal } from './weekly'
 import WeeklyProgress from './WeeklyProgress.vue'
+import HistoryLink from './HistoryLink.vue'
 import {
   deletePlan, nameKey, openPlan, PlanError, renamePlan, savedPlans, savePlan, storageError,
   type LoadedPlan, type SavedPlan, type Snapshot,
@@ -21,6 +22,7 @@ const emit = defineEmits<{
   saved: [plan: SavedPlan]
   loaded: [plan: LoadedPlan]
   track: [plan: SavedPlan]
+  history: [plan: SavedPlan]
   changed: [previous: SavedPlan, next?: SavedPlan]
   resume: [name: string]
   cancel: []
@@ -219,6 +221,7 @@ onMounted(() => {
             :disabled="busy" @click="emit('track', record.saved)">
             <WeeklyProgress :summary="weeklyTotal(record, now)" />
           </button>
+          <HistoryLink :plan="record" :disabled="busy" @open="emit('history', $event)" />
           <div class="plan-tools flex">
             <button type="button" :aria-label="'Rename ' + record.saved.name" title="Rename plan"
               :disabled="busy" @click="begin('rename', record.saved)"><BaseIcon name="edit" /></button>
@@ -242,7 +245,7 @@ onMounted(() => {
         <input ref="field" id="plan-name" class="inset w-full" v-model="title" autocomplete="off" :disabled="busy">
         <p v-if="action === 'save' && active" class="muted">Use a different name to save a separate copy.</p>
       </template>
-      <p v-else>Delete <strong>{{ target?.name }}</strong> from this browser?</p>
+      <p v-else>Delete <strong>{{ target?.name }}</strong> and its kill history from this browser?</p>
       <div class="plan-buttons flex gap-2 justify-end">
         <button type="button" class="game-button" :disabled="busy"
           @click="saving ? emit('cancel') : list()">Cancel</button>

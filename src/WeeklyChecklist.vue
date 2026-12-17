@@ -12,7 +12,7 @@ import {
 } from './weekly'
 
 const props = defineProps<{ saved: SavedPlan, now: number }>()
-const emit = defineEmits<{ changed: [plan: SavedPlan], busy: [value: boolean, failed?: boolean], back: [] }>()
+const emit = defineEmits<{ changed: [plan: SavedPlan], busy: [value: boolean, failed?: boolean], back: [], history: [] }>()
 const plan = shallowRef<LoadedPlan>()
 const region = ref<Region>()
 const options = Object.entries(regions)
@@ -176,7 +176,7 @@ onMounted(async () => {
     <p v-else-if="!error" role="status">Loading checklist</p>
     <p v-if="error" role="alert" class="error">{{ error }}</p>
     <div class="week-foot flex items-center justify-between gap-3">
-      <p class="muted">Checks save automatically. The weekly reset keeps your character names.</p>
+      <button type="button" class="game-button" :disabled="!plan" @click="emit('history')">Kill history</button>
       <button type="button" class="game-button" aria-label="Back to My plans" @click="emit('back')">My plans</button>
     </div>
   </div>
