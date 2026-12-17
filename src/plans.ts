@@ -1,16 +1,18 @@
 import { openDB, type DBSchema, type IDBPDatabase } from 'idb'
 import { editions, itemKey, type Item } from './catalog'
+import { loggedAttempts, validDrop, type Obtained } from './obtained'
 import { scheduleFromLink, type Schedule } from './odds'
 import { matchSources, type Source } from './sources'
 import { logEdit, seedHistory, totals, type ArchivedWeek, type KillLog } from './history'
 import { applyWeekly, isRegion, reconcileWeekly, validWeekly, type Region, type Weekly, type WeeklyEdit } from './weekly'
 
 export type Snapshot = { item: Item, choices: Source[], query: string }
-export type SavedPlan = Snapshot & { name: string, weekly?: Weekly, log?: KillLog }
+export type SavedPlan = Snapshot & { name: string, weekly?: Weekly, log?: KillLog, obtained?: Obtained }
 export type LoadedPlan = { saved: SavedPlan, schedule: Schedule, source?: Source }
 
 interface PlanDatabase extends DBSchema {
   plans: { key: string, value: SavedPlan }
+  completed: { key: string, value: SavedPlan }
   history: { key: [string, number], value: ArchivedWeek }
   preferences: { key: 'last' | 'region', value: string }
 }
@@ -52,19 +54,21 @@ export function decodePlan(saved?: SavedPlan): LoadedPlan | null {
   if (key && !source) return null
   if ('kills' in schedule && !matchSources(choices, schedule.kills.map(row => row.key), item.edition)) return null
   const plan = { saved, schedule, source }
+  if (saved.obtained !== undefined && !validDrop(saved.obtained, plan)) return null
   return saved.weekly !== undefined && !validWeekly(saved.weekly, plan) ? null : plan
 }
 
 let connection: Promise<IDBPDatabase<PlanDatabase>> | undefined
 
 export function database() {
-  connection ??= openDB<PlanDatabase>(databaseName, 2, {
+  connection ??= openDB<PlanDatabase>(databaseName, 3, {
     upgrade(db, oldVersion) {
       if (oldVersion < 1) {
         db.createObjectStore('plans')
         db.createObjectStore('preferences')
       }
       if (oldVersion < 2) db.createObjectStore('history')
+      if (oldVersion < 3) db.createObjectStore('completed')
     },
     blocking(_old, _next, event) {
       (event.target as IDBDatabase).close()
@@ -85,17 +89,22 @@ export async function lastPlan() {
   return key ? decodePlan(await tx.objectStore('plans').get(key)) : null
 }
 
-export async function savedPlans(after?: string) {
+export async function savedPlans(after?: string, completed = false) {
   const pageSize = 6
   const range = after ? IDBKeyRange.lowerBound(after, true) : undefined
   // KEEP: paginate by database key. A damaged sixth record used to hide every
   // later plan in the small-screen storage test in verifyPlanSafety.
-  const store = (await database()).transaction('plans').store
-  const [page, keys] = await Promise.all([store.getAll(range, pageSize), store.getAllKeys(range, pageSize + 1)])
+  const tx = (await database()).transaction(['plans', 'completed'])
+  const store = tx.objectStore(completed ? 'completed' : 'plans')
+  const [page, keys, other] = await Promise.all([
+    store.getAll(range, pageSize), store.getAllKeys(range, pageSize + 1),
+    tx.objectStore(completed ? 'plans' : 'completed').getAllKeys(undefined, 1),
+  ])
   const plans = page.map(decodePlan).filter((record, i): record is LoadedPlan =>
     record !== null && nameKey(record.saved.name) === keys[i])
   return {
     plans,
+    hasAny: !!(page.length || other.length || after),
     skipped: page.length !== plans.length,
     next: keys.length > pageSize ? keys[pageSize - 1] : undefined,
   }
@@ -116,9 +125,18 @@ export async function readChecklist(name: string) {
   return { plan, region: plan.saved.weekly?.region ?? (isRegion(preferred) ? preferred : undefined) }
 }
 
+export async function readForDrop(saved: SavedPlan) {
+  const store = saved.obtained ? 'completed' : 'plans'
+  const plan = decodePlan(await (await database()).get(store, nameKey(saved.name)))
+  if (!plan || plan.saved.name !== saved.name || plan.saved.query !== saved.query) throw new PlanError(stalePlan)
+  seedHistory(plan)
+  return plan
+}
+
 export async function readHistory(name: string, page = 0) {
-  const tx = (await database()).transaction(['plans', 'history'])
-  const plan = decodePlan(await tx.objectStore('plans').get(nameKey(name)))
+  const tx = (await database()).transaction(['plans', 'completed', 'history'])
+  const key = nameKey(name)
+  const plan = decodePlan(await tx.objectStore('plans').get(key) ?? await tx.objectStore('completed').get(key))
   if (!plan) throw new PlanError(stalePlan)
   seedHistory(plan)
   const log = plan.saved.log
@@ -134,7 +152,7 @@ export async function readHistory(name: string, page = 0) {
       rows.push(...(await tx.objectStore('history').getAll(range, size)).reverse())
     }
   }
-  return { saved: plan.saved, rows, weeks, page, pages: Math.ceil(weeks / size) }
+  return { plan, saved: plan.saved, rows, weeks, page, pages: Math.ceil(weeks / size) }
 }
 
 export async function editChecklist(previous: SavedPlan, region: Region, edit: WeeklyEdit) {
@@ -168,12 +186,15 @@ export async function editChecklist(previous: SavedPlan, region: Region, edit: W
 // the previous version before replacing or deleting a plan from another tab.
 async function change(action: 'save' | 'open' | 'rename' | 'delete', previous?: SavedPlan, next?: SavedPlan) {
   const db = await database()
-  const tx = db.transaction(['plans', 'preferences', 'history'], 'readwrite')
-  const plans = tx.objectStore('plans')
+  const tx = db.transaction(['plans', 'completed', 'preferences', 'history'], 'readwrite')
+  const completed = !!previous?.obtained
+  const plans = tx.objectStore(completed ? 'completed' : 'plans')
+  const other = tx.objectStore(completed ? 'plans' : 'completed')
   const preferences = tx.objectStore('preferences')
   const before = previous && nameKey(previous.name)
   const after = next && nameKey(next.name)
   try {
+    if (completed && (action === 'open' || action === 'save')) throw new PlanError(stalePlan)
     const current = before ? await plans.get(before) : undefined
     if (previous && (!current || current.query !== previous.query || current.name !== previous.name)) {
       throw new PlanError(stalePlan)
@@ -184,20 +205,21 @@ async function change(action: 'save' | 'open' | 'rename' | 'delete', previous?: 
       if (!updated || !original || updated.schedule.item !== original.schedule.item) throw new PlanError(stalePlan)
       seedHistory(original)
       if (current.log) next.log = current.log
+      if (current.obtained) next.obtained = current.obtained
       if (current.weekly) next.weekly = reconcileWeekly(current.weekly, updated, Date.now())
     }
     if (action === 'delete' && current?.log?.archived) {
       const { id, archived } = current.log
       await tx.objectStore('history').delete(IDBKeyRange.bound([id, 1], [id, archived]))
     }
-    if (after && after !== before && await plans.getKey(after) !== undefined) {
+    if (after && after !== before && (await plans.getKey(after) !== undefined || await other.getKey(after) !== undefined)) {
       throw new PlanError('A plan already has that name. Choose another name.')
     }
     const last = await preferences.get('last')
     if (next && after) await plans.put(next, after)
     if (before && action !== 'open' && before !== after) await plans.delete(before)
     if (action === 'open' && before) await preferences.put(before, 'last')
-    if (after && (action === 'save' || last === before)) await preferences.put(after, 'last')
+    if (!completed && after && (action === 'save' || last === before)) await preferences.put(after, 'last')
     if (action === 'delete' && before === last) await preferences.delete('last')
     await tx.done
     return current
@@ -228,6 +250,43 @@ export async function openPlan(plan: SavedPlan) {
   return latest
 }
 export const deletePlan = (plan: SavedPlan) => change('delete', plan)
+
+// Completing and reopening move the same record. Archived weeks are linked
+// by log ID and are never copied or discarded during this transition.
+export async function setObtained(previous: SavedPlan, outcome?: Obtained) {
+  const tx = (await database()).transaction(['plans', 'completed', 'preferences'], 'readwrite')
+  const key = nameKey(previous.name)
+  const from = previous.obtained ? 'completed' : 'plans'
+  const to = outcome ? 'completed' : 'plans'
+  try {
+    const plan = decodePlan(await tx.objectStore(from).get(key))
+    const original = decodePlan(previous)
+    if (!plan || !original || plan.saved.name !== previous.name || plan.saved.query !== previous.query
+      || JSON.stringify(plan.saved.obtained) !== JSON.stringify(previous.obtained)
+      || JSON.stringify(plan.saved.weekly) !== JSON.stringify(previous.weekly)
+      || loggedAttempts(plan) !== loggedAttempts(original)) throw new PlanError(stalePlan)
+    seedHistory(plan)
+    if (outcome) {
+      if (!validDrop(outcome, plan) || (outcome.alreadyLogged && !loggedAttempts(plan))) {
+        throw new PlanError('Check the character, boss and attempt count.')
+      }
+      plan.saved.obtained = outcome
+    } else delete plan.saved.obtained
+    if (from !== to) {
+      await tx.objectStore(to).add(plan.saved, key)
+      await tx.objectStore(from).delete(key)
+    } else await tx.objectStore(to).put(plan.saved, key)
+    const preferences = tx.objectStore('preferences')
+    if (outcome && await preferences.get('last') === key) await preferences.delete('last')
+    await tx.done
+    return plan.saved
+  } catch (error) {
+    try { tx.abort() } catch { /* The browser may already have aborted the transaction. */ }
+    await tx.done.catch(() => {})
+    throw error
+  }
+}
+
 export async function forgetLast(name: string) {
   const db = await database()
   const tx = db.transaction('preferences', 'readwrite')

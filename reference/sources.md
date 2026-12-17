@@ -91,6 +91,14 @@ Expand a week to see each character, boss, difficulty, rate and count. The weekl
 
 Backups include the full history. Duplicate imports keep local records. Shared links omit the history. Deleting a plan deletes its history, so export a backup first if you want to keep it. Older plans contribute the checklist counts still stored in the browser or backup. Previously discarded weeks cannot be reconstructed.
 
+## Completed plans
+
+Choose **Mark as obtained** on a saved plan or its weekly checklist. Review the character and the boss, including the difficulty. Use the pencil to enter a character name. For a custom item, enter the boss or source yourself.
+
+The attempt total includes the winning kill. Leave **Winning kill already logged** checked if you ticked it off in the checklist. Otherwise the drop record contributes one roll at the selected source’s saved rate. You can enter a total that includes runs from before tracking began. The cumulative chance covers only attempts with known rates.
+
+Open **My plans → Completed** to see the drop date, recipient, source, attempt total and original kill history. **Edit drop** corrects the result. **Reopen** removes the drop record and returns the original checklist and history to Active. **Export all** includes both sections. Shared links contain only the farming schedule.
+
 ## Artwork
 
 World of Warcraft and its artwork belong to Blizzard Entertainment. The [Wrath 3.3.5 interface](https://github.com/s0h2x/WoTLK-3.3.5-UI-Source/tree/9b46c3a60af7d81d31ab39d6810cea2a33c49650/Interface) supplies the game logo, quest-log book and parchment, dragon and gryphon ornaments, dialog borders and controls. The stone tile comes from the [Classic UI](https://github.com/Gethe/wow-ui-textures/tree/classic/FrameGeneral). The background is a still of the [Dark Portal login scene](https://steamcommunity.com/sharedfiles/filedetails/?id=1723782545). This fan calculator is unaffiliated with Blizzard.

@@ -81,6 +81,9 @@ function record(entries: Entry[], attempt: Entry) {
     if (delta > 0) {
       if (row.rate !== attempt.rate) break
       row.count += delta
+      // KEEP: A, B, A must suggest A for the drop even though repeated
+      // kills share a row. See the latest-kill test in obtained.test.ts.
+      if (i !== entries.length - 1) entries.push(...entries.splice(i, 1))
       return
     }
     const removed = Math.min(row.count, -delta)

@@ -8,6 +8,7 @@ const props = defineProps<{
   options: [string, string][]
   modelValue: string
   placeholder?: string
+  selectedLabel?: string
 }>()
 const emit = defineEmits<{ 'update:modelValue': [value: string] }>()
 const root = ref<HTMLElement>()
@@ -109,7 +110,7 @@ function keydown(event: KeyboardEvent) {
       :aria-label="label" :aria-expanded="open" :aria-controls="id"
       :aria-activedescendant="open ? optionId(active) : undefined"
       @click="open ? close() : show()" @keydown="keydown">
-      <span>{{ !modelValue && placeholder ? placeholder : options[selected][1] }}</span>
+      <span>{{ selectedLabel || (!modelValue && placeholder ? placeholder : options[selected][1]) }}</span>
       <BaseIcon name="down" />
     </button>
     <div ref="list" :id="id" class="filter-menu" role="listbox" :aria-label="label"

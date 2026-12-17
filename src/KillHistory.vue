@@ -2,7 +2,8 @@
 import { computed, onMounted, ref, shallowRef } from 'vue'
 import BaseIcon from './BaseIcon.vue'
 import { fallbackIcon, imageUrl } from './catalog'
-import { cumulative, totals } from './history'
+import { totals } from './history'
+import { obtainedDate, outcomeStats } from './obtained'
 import { count, units, weeklyPercent } from './odds'
 import { PlanError, readHistory, storageError, type SavedPlan } from './plans'
 import { weekStart } from './weekly'
@@ -15,11 +16,12 @@ const error = ref('')
 const expanded = ref<number>()
 const scroll = ref<HTMLElement>()
 const calendar = new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short', year: 'numeric' })
-const summary = computed(() => cumulative(data.value?.saved.log))
+const drop = computed(() => data.value?.saved.obtained)
+const summary = computed(() => data.value ? outcomeStats(data.value.plan) : { attempts: 0, chance: '0%' })
 const rows = computed(() => data.value?.rows.map(row => {
   const { attempts, logMiss } = totals(row)
   const date = calendar.format(row.week)
-  return { ...row, date, current: row.week === weekStart(row.region, props.now),
+    return { ...row, date, current: !drop.value && row.week === weekStart(row.region, props.now),
     attempts, chance: weeklyPercent(logMiss, 1), cumulative: weeklyPercent(row.through.logMiss, 1) }
 }))
 
@@ -53,11 +55,18 @@ onMounted(() => load(0))
           <span class="muted" v-if="data.saved.item.name !== data.saved.name">{{ data.saved.item.name }}</span>
         </div>
       </div>
+      <div v-if="drop" class="drop-record">
+        <div class="flex items-center gap-2"><BaseIcon name="trophy" />Obtained {{ obtainedDate(drop.at) }}</div>
+        <strong>{{ drop.character }} · {{ drop.boss }}</strong>
+        <small>{{ drop.detail }}</small>
+      </div>
       <dl class="lifetime">
-        <div><dt>Total attempts</dt><dd>{{ count(summary.attempts) }}</dd></div>
+        <div><dt>{{ drop ? 'Attempts to obtain' : 'Total attempts' }}</dt><dd>{{ count(drop?.attempts ?? summary.attempts) }}</dd></div>
         <div><dt>Cumulative chance</dt><dd>{{ summary.chance }}</dd></div>
       </dl>
-      <p class="muted">Chance of at least one drop across all recorded attempts, including this week. Past misses leave your next roll unchanged.</p>
+      <p v-if="drop" class="muted">Cumulative chance covers {{ units(summary.attempts, 'recorded attempt') }}.
+        {{ drop.alreadyLogged ? 'The winning kill is in your checklist history.' : 'The winning kill is counted separately from the weekly checklist.' }}</p>
+      <p v-else class="muted">Chance of at least one drop across all recorded attempts, including this week. Past misses leave your next roll unchanged.</p>
       <div v-if="data.weeks" ref="scroll" class="roster source-scroll">
         <div class="week-line log-head"><span>Week starting</span><span>Kills</span><span>Chance</span></div>
         <div v-for="(row, index) in rows" :key="row.through.attempts" class="log-row">
@@ -78,7 +87,7 @@ onMounted(() => load(0))
           </div>
         </div>
       </div>
-      <p v-else class="empty">No attempts logged yet. Tick off a kill in the weekly checklist to start your history.</p>
+      <p v-else-if="!drop" class="empty">No attempts logged yet. Tick off a kill in the weekly checklist to start your history.</p>
       <div v-if="data.pages > 1" class="paging flex items-center justify-center gap-2">
         <button type="button" class="previous" aria-label="Newer weeks" :disabled="loading || !data.page" @click="load(data.page - 1)"></button>
         <span>Page {{ data.page + 1 }} of {{ data.pages }}</span>
@@ -88,8 +97,9 @@ onMounted(() => load(0))
     <p v-else-if="loading" role="status">Loading kill history</p>
     <p v-if="error" role="alert" class="error">{{ error }}</p>
     <div class="week-foot flex items-center justify-between gap-2">
-      <button type="button" class="game-button" @click="emit('checklist')">Weekly checklist</button>
-      <button type="button" class="game-button" aria-label="Back to My plans" @click="emit('back')">My plans</button>
+      <button v-if="!drop" type="button" class="game-button" @click="emit('checklist')">Weekly checklist</button>
+      <button type="button" class="game-button" :aria-label="drop ? 'Back to Completed' : 'Back to My plans'"
+        @click="emit('back')">{{ drop ? 'Completed plans' : 'My plans' }}</button>
     </div>
   </div>
 </template>

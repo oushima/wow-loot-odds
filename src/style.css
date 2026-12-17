@@ -443,11 +443,46 @@ input::placeholder { color: #bfb9ad; }
 .plan-row .item strong { font-size: 17px; }
 .plan-row .item .muted { font-size: 14px; margin-top: 3px; }
 .plan-row button:focus-visible { outline-offset: -2px; }
-.plan-tools { grid-column: 2; grid-row: 1 / 4; }
+.plan-tools { grid-column: 2; grid-row: 1 / 5; }
 .plan-tools button { display: grid; place-items: center; width: 40px; height: 40px; color: var(--ivory); }
 .plan-tools button:last-child { color: #ff9985; }
 .plan-tools button:hover { background-color: #64431f8a; }
 .plan-tools svg { width: 18px; }
+.plan-sections {
+  display: grid; grid-template-columns: repeat(2, minmax(0, 1fr));
+  background: #070604b0; border: 2px ridge #685740;
+}
+.plan-sections button, .drop-actions button {
+  display: flex; align-items: center; justify-content: center; gap: 6px;
+  min-height: 36px; font-size: 16px; font-weight: 600; color: var(--ivory);
+}
+.plan-sections button[aria-pressed=true] {
+  color: var(--gold); background: #64431f99; box-shadow: inset 0 -2px var(--gold), inset 0 0 12px #faaf3e33;
+}
+.plan-sections button:hover, .drop-actions button:hover { background-color: #64431f75; color: var(--gold); }
+.plan-sections svg, .drop-actions svg { width: 16px; }
+.winner { color: #b6ec85; font-size: 15px; margin-top: 5px; }
+.drop-actions { display: flex; border-top: 1px solid #82776233; }
+.drop-actions button { padding: 3px 10px; font-size: 15px; color: var(--gold); }
+.drop-actions button + button { margin-left: auto; }
+.drop-form { display: grid; gap: 16px; overflow-wrap: anywhere; animation: reveal .15s ease-out; }
+.drop-form .field-label { font-size: 16px; margin-bottom: 5px; }
+.drop-form .muted { font-size: 15px; margin-top: 4px; }
+.drop-form .toggle { margin: 6px 0 0 -4px; font-size: 16px; }
+.drop-form .filter-menu { max-width: 100%; }
+.drop-form .filter-field { background: #070604bf; }
+.drop-character { display: flex; gap: 8px; align-items: center; }
+.drop-character .filter-field { flex: 1; }
+.drop-character .slot-field { width: 90px; }
+.drop-character > button { display: grid; place-items: center; width: 38px; height: 38px; color: var(--gold); }
+.drop-form > * { min-width: 0; }
+.drop-record {
+  border: 2px ridge #94723d; padding: 10px 12px; background: #291a0de6; box-shadow: inset 0 0 16px #301906;
+}
+.drop-record div { font-size: 15px; color: var(--gold); }
+.drop-record strong { display: block; font-size: 18px; color: #b6ec85; margin-top: 4px; }
+.drop-record small { color: var(--muted); font-size: 15px; }
+.checklist-actions .game-button:first-child { flex: 1.5; }
 .track-plan {
   display: flex; align-items: center; gap: 7px; color: var(--gold); padding: 6px 10px;
   font-weight: 600; width: 100%; text-align: left; min-height: 36px;
@@ -464,6 +499,7 @@ input::placeholder { color: #bfb9ad; }
 .plan-row .track-plan { font-size: 15px; border-top: 1px solid #82776233; }
 .farm-links { border-block: 1px solid #82776277; margin-block: -4px; }
 .farm-links .track-plan { padding-inline: 1px; }
+.farm-links .obtain-link { border-top: 1px solid #82776255; color: #b6ec85; font-size: 15px; }
 .past-link { border-top: 1px solid #82776255; font-size: 15px; }
 .past-link span { margin-left: auto; color: var(--ivory); text-align: right; font-variant-numeric: tabular-nums; }
 .plan-row .past-link svg:last-child { display: none; }
@@ -632,6 +668,12 @@ body:has(#app[data-starting], main.restoring)::before,
   .plan-bar { margin: -5px 0 4px -4px; }
 }
 @media (max-width: 550px) {
+  .drop-form { gap: 12px; }
+  .drop-buttons .game-button { font-size: 15px; padding-inline: 5px; }
+  .drop-actions button { padding-inline: 6px; }
+  .checklist-actions { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); }
+  .checklist-actions .game-button:first-child { grid-column: 1 / -1; }
+  .kill-log:has(.drop-record) .week-foot .game-button { grid-column: 1 / -1; }
   .week-line { font-size: 15px; padding-inline: 6px 9px; }
   .week-date { gap: 3px; }
   .log-head, .log-row small { font-size: 13px; }

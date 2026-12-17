@@ -12,7 +12,7 @@ import {
 } from './weekly'
 
 const props = defineProps<{ saved: SavedPlan, now: number }>()
-const emit = defineEmits<{ changed: [plan: SavedPlan], busy: [value: boolean, failed?: boolean], back: [], history: [] }>()
+const emit = defineEmits<{ changed: [plan: SavedPlan], busy: [value: boolean, failed?: boolean], back: [], history: [], obtain: [] }>()
 const plan = shallowRef<LoadedPlan>()
 const region = ref<Region>()
 const options = Object.entries(regions)
@@ -20,6 +20,9 @@ const error = ref('')
 const page = ref(0)
 const list = ref<HTMLElement>()
 const saving = ref(0)
+// KEEP: a reset or another slot's save can redraw the roster while a name is
+// being typed. Preserve that draft until commit. See verifyObtained.
+const nameDrafts = ref<Record<number, string>>({})
 const rows = computed(() => plan.value ? weeklyRows(plan.value) : [])
 const progress = computed(() => {
   const saved = plan.value?.saved.weekly
@@ -86,10 +89,12 @@ function setCount(slot: number, key: string, value: number) {
 function step(slot: number, key: string, delta: 1 | -1) {
   if (region.value) commit({ kind: 'step', slot, key, delta, week: weekStart(region.value, props.now) })
 }
-function rename(slot: number, event: Event) {
+async function rename(slot: number, event: Event) {
   const input = event.target as HTMLInputElement
-  input.value = input.value.trim()
-  commit({ kind: 'name', slot, name: input.value })
+  const name = input.value.trim()
+  nameDrafts.value[slot] = name
+  await commit({ kind: 'name', slot, name })
+  if (nameDrafts.value[slot] === name) delete nameDrafts.value[slot]
 }
 function turn(delta: number) {
   page.value += delta
@@ -141,7 +146,8 @@ onMounted(async () => {
           <div class="roster-head flex items-center gap-2">
             <label class="relative min-w-0 flex-1">
               <input class="inset w-full" type="text" autocomplete="off" :aria-label="'Name for character ' + character.slot"
-                :value="character.name" :placeholder="'Character ' + character.slot"
+                :value="nameDrafts[character.slot] ?? character.name" :placeholder="'Character ' + character.slot"
+                @input="nameDrafts[character.slot] = ($event.target as HTMLInputElement).value"
                 @change="rename(character.slot, $event)" @keydown.enter.prevent="($event.target as HTMLInputElement).blur()">
               <BaseIcon name="edit" />
             </label>
@@ -175,7 +181,8 @@ onMounted(async () => {
     </template>
     <p v-else-if="!error" role="status">Loading checklist</p>
     <p v-if="error" role="alert" class="error">{{ error }}</p>
-    <div class="week-foot flex items-center justify-between gap-3">
+    <div class="week-foot checklist-actions flex items-center justify-between gap-2">
+      <button type="button" class="game-button" :disabled="!plan" aria-label="Record obtained item" @click="emit('obtain')">Mark as obtained</button>
       <button type="button" class="game-button" :disabled="!plan" @click="emit('history')">Kill history</button>
       <button type="button" class="game-button" aria-label="Back to My plans" @click="emit('back')">My plans</button>
     </div>

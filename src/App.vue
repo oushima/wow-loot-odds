@@ -3,6 +3,7 @@ import { computed, nextTick, onBeforeUnmount, ref, shallowRef, watch } from 'vue
 import PlanBook from './PlanBook.vue'
 import WeeklyChecklist from './WeeklyChecklist.vue'
 import KillHistory from './KillHistory.vue'
+import ObtainItem from './ObtainItem.vue'
 import HistoryLink from './HistoryLink.vue'
 import WeeklyProgress from './WeeklyProgress.vue'
 import { decodePlan, forgetLast, type LoadedPlan, type SavedPlan, type Snapshot } from './plans'
@@ -163,13 +164,14 @@ function calculate() {
 }
 
 const dialog = ref<HTMLDialogElement>()
-const modal = ref<'items' | 'guide' | 'share' | 'sources' | 'plans' | 'save' | 'weekly' | 'history'>('guide')
+const modal = ref<'items' | 'guide' | 'share' | 'sources' | 'plans' | 'save' | 'weekly' | 'history' | 'obtain' | 'completed'>('guide')
 const titles = { sources: 'Choose drop sources', items: 'Choose an item', guide: 'How it works',
-  share: 'Share your plan', plans: 'My plans', save: 'Save plan', weekly: 'Weekly checklist', history: 'Kill history' }
+  share: 'Share your plan', plans: 'My plans', completed: 'My plans', save: 'Save plan', weekly: 'Weekly checklist',
+  history: 'Kill history', obtain: 'Mark as obtained' }
 const planBusy = ref(false)
 // KEEP: blurring a character name starts a write before the close click.
 // Queue that click instead of disabling it. See the one-click close in verifyWeekly.
-type Destination = 'close' | 'back' | 'history'
+type Destination = 'close' | 'back' | 'history' | 'obtain'
 let afterEdit: Destination | undefined
 function leave(destination: Destination) {
   if (modal.value === 'weekly') {
@@ -182,6 +184,7 @@ function leave(destination: Destination) {
   if (planBusy.value) return
   if (destination === 'back') show('plans')
   else if (destination === 'history') show('history')
+  else if (destination === 'obtain' && tracking.value) obtain(tracking.value)
   else dialog.value?.close()
 }
 function checklistBusy(value: boolean, failed = false) {
@@ -215,7 +218,7 @@ onBeforeUnmount(() => {
   document.removeEventListener('visibilitychange', checkWeek)
 })
 const activeRecord = computed(() => {
-  if (!active.value || !canSave.value
+  if (!active.value || active.value.obtained || !canSave.value
     || active.value.query !== scheduleParams(applied.value, source.value?.key).toString()) return null
   return decodePlan(active.value)
 })
@@ -223,11 +226,30 @@ function viewHistory(plan: SavedPlan) {
   tracking.value = plan
   show('history')
 }
+let returnTo: typeof modal.value | undefined
+function obtain(plan: SavedPlan) {
+  returnTo = dialog.value?.open ? modal.value : undefined
+  tracking.value = plan
+  show('obtain')
+}
+function cancelDrop() {
+  if (returnTo === 'weekly') show('weekly')
+  else if (returnTo) show(tracking.value?.obtained ? 'completed' : 'plans')
+  else dialog.value?.close()
+}
+function completed(plan: SavedPlan) {
+  if (active.value?.name === plan.name) active.value = undefined
+  if (resumeName === plan.name) resumeName = undefined
+  tracking.value = plan
+  show('completed')
+}
 function track(plan: SavedPlan) {
   tracking.value = plan
   show('weekly')
 }
 function tracked(plan: SavedPlan) {
+  tracking.value = plan
+  if (plan.obtained) return
   if (active.value?.name === plan.name && active.value.query === plan.query) active.value = plan
 }
 function usePlan(saved: SavedPlan, prefix: string) {
@@ -265,14 +287,14 @@ const shareLink = computed(() => {
 const copyStatus = ref('')
 const pickerSession = ref(0)
 async function show(view: typeof modal.value) {
-  if (view === 'plans' || view === 'save') {
+  if (view === 'plans' || view === 'completed' || view === 'save') {
     planSnapshot.value = canSave.value ? {
       item: selected.value, choices: choices.value,
       query: scheduleParams(applied.value, source.value?.key).toString(),
     } : undefined
   }
-  if (view === 'weekly' || view === 'plans' || view === 'history') checkWeek()
-  if (view === 'items' || view === 'sources' || view === 'plans' || view === 'save' || view === 'weekly') pickerSession.value++
+  if (view === 'weekly' || view === 'plans' || view === 'history' || view === 'completed') checkWeek()
+  pickerSession.value++
   modal.value = view
   copyStatus.value = ''
   await nextTick()
@@ -468,6 +490,9 @@ async function resolveSources(item: Item, restoring: boolean) {
             </button>
           </div>
           <HistoryLink :plan="activeRecord" @open="viewHistory" />
+          <button type="button" class="track-plan obtain-link" aria-haspopup="dialog" @click="obtain(active)">
+            <BaseIcon name="trophy" />Mark as obtained
+          </button>
         </div>
         <div class="actions">
           <div class="plan-bar flex items-center justify-between">
@@ -537,18 +562,23 @@ async function resolveSources(item: Item, restoring: boolean) {
     @cancel.prevent="leave('close')" @click.self="leave('close')">
     <div class="dialog-body">
       <div class="flex items-center justify-between gap-2">
-        <h2 id="dialog-title">{{ titles[modal] }}</h2>
+        <h2 id="dialog-title">{{ modal === 'obtain' && tracking?.obtained ? 'Edit drop' : titles[modal] }}</h2>
         <button aria-label="Close dialog" class="close" :disabled="planBusy && modal !== 'weekly'" @click="leave('close')"></button>
       </div>
       <ItemPicker v-if="modal === 'items'" :key="pickerSession" :selected="selected" @choose="select" />
-      <PlanBook v-else-if="modal === 'plans' || modal === 'save'" :key="'plans-' + pickerSession"
+      <PlanBook v-else-if="modal === 'plans' || modal === 'completed' || modal === 'save'" :key="'plans-' + pickerSession"
+        :completed="modal === 'completed'" @obtain="obtain"
         :saving="modal === 'save'" :active="active" :current="planSnapshot" :now="now" @busy="planBusy = $event" @track="track" @history="viewHistory"
         @loaded="restorePlan" @saved="usePlan($event, 'Saved')" @changed="changedPlan" @resume="resumeName = $event"
         @cancel="dialog?.close()" />
       <WeeklyChecklist v-else-if="modal === 'weekly' && tracking" :key="'weekly-' + pickerSession"
-        :saved="tracking" :now="now" @busy="checklistBusy" @changed="tracked" @back="leave('back')" @history="leave('history')" />
-      <KillHistory v-else-if="modal === 'history' && tracking" :name="tracking.name" :now="now"
-        @changed="tracked" @checklist="show('weekly')" @back="show('plans')" />
+        :saved="tracking" :now="now" @busy="checklistBusy" @changed="tracked" @back="leave('back')" @history="leave('history')" @obtain="leave('obtain')" />
+      <!-- KEEP: cancel and reopen must reload the latest attempts after another
+           tab logs a kill. See verifyFreshDrop in tests/obtained.mjs. -->
+      <ObtainItem v-else-if="modal === 'obtain' && tracking" :key="'drop-' + pickerSession" :saved="tracking" @busy="planBusy = $event"
+        @completed="completed" @cancel="cancelDrop" />
+      <KillHistory v-else-if="modal === 'history' && tracking" :key="'history-' + pickerSession" :name="tracking.name" :now="now"
+        @changed="tracked" @checklist="show('weekly')" @back="show(tracking.obtained ? 'completed' : 'plans')" />
       <SourcePicker v-else-if="modal === 'sources'" :key="'sources-' + pickerSession" :choices="choices" :item="selected"
         :characters="draft.characters" :single="invalidSources ? undefined : source" :rate="draft.rate" :saved="invalidSources ? [] : kills"
         @cancel="dialog?.close()" @single="chooseSource" @multiple="chooseMultiple" />

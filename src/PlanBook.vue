@@ -3,17 +3,19 @@ import { computed, nextTick, onMounted, ref, shallowRef } from 'vue'
 import { editions, fallbackIcon, imageUrl } from './catalog'
 import { units } from './odds'
 import type { TransferResult } from './backup'
+import { obtainedDate } from './obtained'
 import { weeklyTotal } from './weekly'
 import WeeklyProgress from './WeeklyProgress.vue'
 import HistoryLink from './HistoryLink.vue'
 import {
-  deletePlan, nameKey, openPlan, PlanError, renamePlan, savedPlans, savePlan, storageError,
+  deletePlan, nameKey, openPlan, PlanError, renamePlan, savedPlans, savePlan, setObtained, storageError,
   type LoadedPlan, type SavedPlan, type Snapshot,
 } from './plans'
 import BaseIcon from './BaseIcon.vue'
 
 const props = defineProps<{
   saving: boolean
+  completed: boolean
   current?: Snapshot
   active?: SavedPlan
   now: number
@@ -23,6 +25,7 @@ const emit = defineEmits<{
   loaded: [plan: LoadedPlan]
   track: [plan: SavedPlan]
   history: [plan: SavedPlan]
+  obtain: [plan: SavedPlan]
   changed: [previous: SavedPlan, next?: SavedPlan]
   resume: [name: string]
   cancel: []
@@ -30,10 +33,12 @@ const emit = defineEmits<{
 }>()
 
 const plans = shallowRef<LoadedPlan[]>([])
+const completed = ref(props.completed)
+const hasAny = ref(false)
 const pages = ref<string[]>([])
 const nextPage = ref<string>()
 const skipped = ref(false)
-const action = ref<'list' | 'save' | 'rename' | 'remove'>(props.saving ? 'save' : 'list')
+const action = ref<'list' | 'save' | 'rename' | 'remove' | 'reopen'>(props.saving ? 'save' : 'list')
 const target = shallowRef<SavedPlan>()
 const title = ref(props.active?.name ?? props.current?.item.name ?? '')
 const field = ref<HTMLInputElement>()
@@ -58,13 +63,13 @@ function list() {
   error.value = ''
 }
 
-function begin(mode: 'save' | 'rename' | 'remove', plan?: SavedPlan) {
+function begin(mode: 'save' | 'rename' | 'remove' | 'reopen', plan?: SavedPlan) {
   target.value = plan
   title.value = plan?.name ?? props.active?.name ?? props.current?.item.name ?? ''
   error.value = ''
   message.value = ''
   action.value = mode
-  if (mode !== 'remove') focusName()
+  if (editing.value) focusName()
 }
 
 async function run(operation: () => Promise<void>) {
@@ -85,12 +90,18 @@ async function run(operation: () => Promise<void>) {
   }
 }
 
-async function refresh(path: string[] = []) {
-  const page = await savedPlans(path.at(-1))
+async function refresh(path: string[] = [], done = completed.value) {
+  const page = await savedPlans(path.at(-1), done)
+  completed.value = done
+  hasAny.value = page.hasAny
   plans.value = page.plans
   nextPage.value = page.next
   skipped.value = page.skipped
   pages.value = path
+}
+
+function section(done: boolean) {
+  if (done !== completed.value) run(() => refresh([], done))
 }
 
 function transfer(file: File | null) {
@@ -126,7 +137,7 @@ function transfer(file: File | null) {
       return
     }
     if (result.resume) emit('resume', result.resume)
-    await refresh()
+    await refresh([], result.onlyCompleted ?? completed.value)
     message.value = 'Imported ' + units(result.added, 'plan') + '.'
     if (result.renamed) message.value += ' Renamed ' + units(result.renamed, 'plan') + ' to keep both versions.'
     if (result.duplicates) message.value += ' Skipped ' + units(result.duplicates, 'duplicate') + '.'
@@ -168,6 +179,12 @@ function submit() {
       const renamed = await renamePlan(plan, title.value)
       emit('changed', plan, renamed)
       message.value = 'Plan renamed.'
+    } else if (action.value === 'reopen') {
+      await setObtained(plan)
+      list()
+      await refresh([], false)
+      message.value = 'Plan moved back to Active.'
+      return
     } else if (action.value === 'remove') {
       await deletePlan(plan)
       emit('changed', plan)
@@ -191,7 +208,7 @@ onMounted(() => {
       <div class="backups">
         <p class="muted">Export a JSON backup before clearing site data or switching devices. Import keeps your existing plans.</p>
         <div class="grid grid-cols-2 gap-2">
-          <button type="button" class="game-button" :disabled="busy || !(plans.length || pages.length || nextPage)"
+          <button type="button" class="game-button" :disabled="busy || !hasAny"
             @click="transfer(null)"><BaseIcon name="download" />Export all</button>
           <button type="button" class="game-button" :disabled="busy"
             @click="backupFile?.click()"><BaseIcon name="upload" />Import plans</button>
@@ -200,28 +217,45 @@ onMounted(() => {
         <p v-if="message" role="status">{{ message }}</p>
         <p v-if="error" class="error" role="alert">{{ error }}</p>
       </div>
+      <div class="plan-sections" role="group" aria-label="Farming plans">
+        <button type="button" :aria-pressed="!completed" :disabled="busy" @click="section(false)">Active</button>
+        <button type="button" :aria-pressed="completed" :disabled="busy" @click="section(true)">
+          <BaseIcon name="trophy" />Completed
+        </button>
+      </div>
       <p v-if="loading" role="status">Loading plans</p>
-      <p v-else-if="!plans.length && !error && !skipped" class="empty">No saved plans yet.</p>
+      <p v-else-if="!plans.length && !error && !skipped" class="empty">{{ completed ? 'No completed plans yet.' : hasAny ? 'No active plans.' : 'No saved plans yet.' }}</p>
       <div v-else-if="plans.length" class="plan-list">
         <div v-for="record in plans" :key="record.saved.name" class="plan-row">
-          <button type="button" class="item flex items-center text-left" :aria-label="'Open ' + record.saved.name"
+          <button type="button" class="item flex items-center text-left" :aria-label="(completed ? 'View drop for ' : 'Open ') + record.saved.name"
             :aria-current="active?.name === record.saved.name && current?.query === record.saved.query ? 'true' : undefined"
-            :disabled="busy" @click="load(record)">
+            :disabled="busy" @click="completed ? emit('history', record.saved) : load(record)">
             <img class="item-icon" :src="imageUrl(record.saved.item)" alt="" width="42" height="42"
               referrerpolicy="no-referrer" @error="fallbackIcon">
             <span class="min-w-0">
               <strong class="block">{{ record.saved.name }}</strong>
               <span class="muted block">{{ record.saved.item.name === record.saved.name ? editions[record.saved.item.edition] : record.saved.item.name + ' (' + editions[record.saved.item.edition] + ')' }}</span>
-              <span class="muted block">{{ units(record.schedule.characters, 'character') }} for {{ units(record.schedule.weeks, 'week') }}</span>
-              <span v-if="'kills' in record.schedule" class="muted block">{{ units(record.schedule.kills.length, 'source') }}</span>
-              <span v-else-if="record.source" class="muted block">{{ record.source.boss }}</span>
+              <template v-if="record.saved.obtained">
+                <span class="winner block">{{ record.saved.obtained.character }} · {{ record.saved.obtained.boss }}</span>
+                <span class="muted block">{{ units(record.saved.obtained.attempts, 'attempt') }} · {{ obtainedDate(record.saved.obtained.at) }}</span>
+              </template>
+              <template v-else>
+                <span class="muted block">{{ units(record.schedule.characters, 'character') }} for {{ units(record.schedule.weeks, 'week') }}</span>
+                <span v-if="'kills' in record.schedule" class="muted block">{{ units(record.schedule.kills.length, 'source') }}</span>
+                <span v-else-if="record.source" class="muted block">{{ record.source.boss }}</span>
+              </template>
             </span>
           </button>
-          <button type="button" class="track-plan" :aria-label="'Weekly checklist for ' + record.saved.name"
+          <button v-if="!completed" type="button" class="track-plan" :aria-label="'Weekly checklist for ' + record.saved.name"
             :disabled="busy" @click="emit('track', record.saved)">
             <WeeklyProgress :summary="weeklyTotal(record, now)" />
           </button>
           <HistoryLink :plan="record" :disabled="busy" @open="emit('history', $event)" />
+          <div class="drop-actions">
+            <button type="button" :disabled="busy" :aria-label="(completed ? 'Edit drop for ' : 'Mark as obtained for ') + record.saved.name"
+              @click="emit('obtain', record.saved)"><BaseIcon name="trophy" />{{ completed ? 'Edit drop' : 'Mark as obtained' }}</button>
+            <button v-if="completed" type="button" :disabled="busy" :aria-label="'Reopen ' + record.saved.name" @click="begin('reopen', record.saved)">Reopen</button>
+          </div>
           <div class="plan-tools flex">
             <button type="button" :aria-label="'Rename ' + record.saved.name" title="Rename plan"
               :disabled="busy" @click="begin('rename', record.saved)"><BaseIcon name="edit" /></button>
@@ -236,7 +270,7 @@ onMounted(() => {
         <span>Page {{ pages.length + 1 }}</span>
         <button type="button" class="next" aria-label="More plans" :disabled="!nextPage || busy" @click="turnPage(true)"></button>
       </div>
-      <button v-if="current && !loading" type="button" class="game-button w-full" :disabled="busy"
+      <button v-if="current && !loading && !completed" type="button" class="game-button w-full" :disabled="busy"
         @click="begin('save')">Save current plan</button>
     </template>
     <form v-else @submit.prevent="submit">
@@ -245,12 +279,13 @@ onMounted(() => {
         <input ref="field" id="plan-name" class="inset w-full" v-model="title" autocomplete="off" :disabled="busy">
         <p v-if="action === 'save' && active" class="muted">Use a different name to save a separate copy.</p>
       </template>
+      <p v-else-if="action === 'reopen'">Move <strong>{{ target?.name }}</strong> back to Active? This removes the drop record and keeps your checklist and kill history.</p>
       <p v-else>Delete <strong>{{ target?.name }}</strong> and its kill history from this browser?</p>
       <div class="plan-buttons flex gap-2 justify-end">
         <button type="button" class="game-button" :disabled="busy"
           @click="saving ? emit('cancel') : list()">Cancel</button>
         <button type="submit" class="game-button" :disabled="busy || (editing && !title.trim())">
-          {{ action === 'remove' ? 'Delete' : action === 'rename' ? 'Rename' : updating ? 'Update plan' : 'Save' }}
+          {{ action === 'remove' ? 'Delete' : action === 'reopen' ? 'Reopen' : action === 'rename' ? 'Rename' : updating ? 'Update plan' : 'Save' }}
         </button>
       </div>
     </form>
