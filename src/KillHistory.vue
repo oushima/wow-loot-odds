@@ -1,6 +1,7 @@
 <script setup lang="ts" vapor>
 import { computed, onMounted, ref, shallowRef } from 'vue'
 import BaseIcon from './BaseIcon.vue'
+import LuckComparison from './LuckComparison.vue'
 import { fallbackIcon, imageUrl } from './catalog'
 import { totals } from './history'
 import { obtainedDate, outcomeStats } from './obtained'
@@ -21,7 +22,7 @@ const summary = computed(() => data.value ? outcomeStats(data.value.plan) : { at
 const rows = computed(() => data.value?.rows.map(row => {
   const { attempts, logMiss } = totals(row)
   const date = calendar.format(row.week)
-    return { ...row, date, current: !drop.value && row.week === weekStart(row.region, props.now),
+  return { ...row, date, current: !drop.value && row.week === weekStart(row.region, props.now),
     attempts, chance: weeklyPercent(logMiss, 1), cumulative: weeklyPercent(row.through.logMiss, 1) }
 }))
 
@@ -60,12 +61,12 @@ onMounted(() => load(0))
         <strong>{{ drop.character }} · {{ drop.boss }}</strong>
         <small>{{ drop.detail }}</small>
       </div>
-      <dl class="lifetime">
-        <div><dt>{{ drop ? 'Attempts to obtain' : 'Total attempts' }}</dt><dd>{{ count(drop?.attempts ?? summary.attempts) }}</dd></div>
+      <LuckComparison v-if="drop" :plan="data.plan" :cumulative="summary.chance" />
+      <dl v-else class="lifetime">
+        <div><dt>Total attempts</dt><dd>{{ count(summary.attempts) }}</dd></div>
         <div><dt>Cumulative chance</dt><dd>{{ summary.chance }}</dd></div>
       </dl>
-      <p v-if="drop" class="muted">Cumulative chance covers {{ units(summary.attempts, 'recorded attempt') }}.
-        {{ drop.alreadyLogged ? 'The winning kill is in your checklist history.' : 'The winning kill is counted separately from the weekly checklist.' }}</p>
+      <p v-if="drop" class="muted">Cumulative chance covers {{ units(summary.attempts, 'recorded attempt') }}, including the winning kill.</p>
       <p v-else class="muted">Chance of at least one drop across all recorded attempts, including this week. Past misses leave your next roll unchanged.</p>
       <div v-if="data.weeks" ref="scroll" class="roster source-scroll">
         <div class="week-line log-head"><span>Week starting</span><span>Kills</span><span>Chance</span></div>

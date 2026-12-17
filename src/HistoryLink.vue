@@ -1,18 +1,13 @@
 <script setup lang="ts" vapor>
 import { computed } from 'vue'
 import BaseIcon from './BaseIcon.vue'
-import { legacyWeek, totals } from './history'
 import { outcomeStats } from './obtained'
-import { units, weeklyPercent } from './odds'
+import { units } from './odds'
 import type { LoadedPlan, SavedPlan } from './plans'
 
 const props = defineProps<{ plan: LoadedPlan, disabled?: boolean }>()
 const emit = defineEmits<{ open: [saved: SavedPlan] }>()
-const stats = computed(() => {
-  if (props.plan.saved.log || props.plan.saved.obtained) return outcomeStats(props.plan)
-  const { attempts, logMiss } = totals(legacyWeek(props.plan))
-  return { attempts, chance: weeklyPercent(logMiss, 1) }
-})
+const stats = computed(() => outcomeStats(props.plan))
 </script>
 
 <template>

@@ -604,16 +604,16 @@ try {
       historyBackup = await verifyHistory(browser, url, historyBackup)
       completedBackup = await verifyObtained(browser, url, completedBackup, async (page, state) => {
         if (!server || engine !== chromium) return
+        if (state === 'completed-history') {
+          await page.locator('.weekly-heading img').evaluate(image => image.decode())
+          await page.screenshot({ path: output + '/readme.jpg', quality: 92, animations: 'disabled' })
+        }
         const file = output + '/' + state + '.html'
         await writeFile(file, await page.content())
         snapshots.push(file)
       })
       await verifyWeekly(browser, url, async (page, state) => {
         if (!server || engine !== chromium) return
-        if (state === 'weekly-example') {
-          await page.locator('#choose img').evaluate(image => image.decode())
-          await page.screenshot({ path: output + '/readme.jpg', quality: 92, fullPage: true, animations: 'disabled' })
-        }
         const file = output + '/' + state + '.html'
         await writeFile(file, await page.content())
         snapshots.push(file)

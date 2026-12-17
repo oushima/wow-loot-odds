@@ -560,6 +560,30 @@ input::placeholder { color: #bfb9ad; }
 }
 .lifetime div + div { border-left: 1px solid #846d4f; }
 .lifetime dd { color: var(--gold); font: 700 28px/1.2 var(--display); }
+.luck-preview { display: block; font-size: 15px; font-variant-numeric: tabular-nums; }
+.luck-label { display: block; color: var(--gold); font-weight: 650; }
+.luck-label.lucky { color: #b6ec85; }
+.luck-label.unlucky, .luck-label.invalid { color: #ff9985; }
+.luck-report { background: #0c0804d9; border: 2px ridge #8e7853; }
+.lifetime.comparison { grid-template-columns: repeat(3, minmax(0, 1fr)); background: none; border: 0; }
+.comparison > div { display: grid; align-content: space-between; padding-inline: 4px; }
+.comparison dd { font-size: 24px; }
+.luck-toggle {
+  display: flex; align-items: center; justify-content: center; gap: 7px; color: var(--gold);
+  width: 100%; padding: 8px; border-top: 1px solid #82776277; background: #64431f44;
+}
+.luck-toggle:hover, .luck-toggle[aria-expanded=true] { background-color: #64431f88; }
+.luck-toggle svg { width: 16px; height: 16px; flex: none; transition: transform .18s ease-out; }
+.luck-toggle[aria-expanded=true] svg { transform: rotate(180deg); }
+#luck-explanation {
+  padding: 8px 12px; max-height: max(150px, 23dvh); overflow-y: auto; scrollbar-color: #9b8366 #18130d;
+  animation: reveal .15s ease-out;
+}
+#luck-explanation p + p { margin-top: 7px; }
+#luck-explanation ol { list-style: decimal; padding-inline-start: 22px; color: var(--ivory); margin-block: 6px; }
+.kill-log:has(.luck-report) { gap: 8px; }
+.kill-log:has(.luck-report) .roster { min-height: 100px; }
+.kill-log #luck-explanation { font-size: 14px; }
 .week-line {
   display: grid; grid-template-columns: minmax(0, 1fr) minmax(48px, .34fr) minmax(84px, .45fr);
   gap: 5px; width: 100%; padding: 8px 13px 8px 9px; align-items: center; text-align: right;
@@ -680,6 +704,9 @@ body:has(#app[data-starting], main.restoring)::before,
   .rolls { padding-inline: 9px; font-size: 14px; }
   .lifetime { font-size: 14px; }
   .lifetime dd { font-size: 24px; }
+  .comparison dt { line-height: 1.15; max-width: 90px; margin: 0 auto 5px; }
+  .comparison dd { font-size: clamp(17px, 5vw, 23px); }
+  .luck-toggle, .luck-preview { font-size: 14px; }
   .week-foot .game-button { font-size: 15px; padding: 0 2px; }
   .kill-log .week-foot { display: grid; grid-template-columns: 1.5fr 1fr; }
   .plan-row .past-link { flex-wrap: wrap; }

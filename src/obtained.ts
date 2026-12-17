@@ -43,7 +43,7 @@ export function defaults(plan: LoadedPlan) {
 // entered lifetime count cannot supply the rates of earlier, untracked runs.
 export function outcomeStats(plan: LoadedPlan) {
   const { saved } = plan
-  const { attempts, logMiss } = totals(saved.log?.latest, saved.log?.before)
+  const { attempts, logMiss } = saved.log ? totals(saved.log.latest, saved.log.before) : totals(legacyWeek(plan))
   const win = saved.obtained
   if (!win || win.alreadyLogged) return { attempts, chance: weeklyPercent(logMiss, 1) }
   const row = weeklyRows(plan).find(source => source.key === win.key)!

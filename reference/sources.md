@@ -99,6 +99,16 @@ The attempt total includes the winning kill. Leave **Winning kill already logged
 
 Open **My plans → Completed** to see the drop date, recipient, source, attempt total and original kill history. **Edit drop** corrects the result. **Reopen** removes the drop record and returns the original checklist and history to Active. **Export all** includes both sections. Shared links contain only the farming schedule.
 
+## Luck
+
+The comparison uses your reported total, including the winning kill, and the personal rates in the saved plan. **Lucky** means fewer attempts than average. **Unlucky** means more. **As expected** means the two counts match at the displayed precision. The percentage is the difference divided by the unrounded average. It shows how far your count fell above or below the average.
+
+At a fixed drop probability *p*, the [mean number of attempts through the first success](https://stats.libretexts.org/Bookshelves/Introductory_Statistics/Introduction_to_Statistics_4e_%28Diez_et_al.%29/04%3A_Distributions_of_Random_Variables/4.02%3A_Geometric_Distribution) is 1 / *p*. At 1%, that is 100 attempts. Getting the item on attempt 40 took 60% fewer attempts than average.
+
+For several rates, repeat one character’s saved route in order until the item drops. Each boss’s runs are consecutive. Add the probabilities of reaching each attempt in one pass, starting with 1. Divide by the probability of at least one drop per pass to include retries. This follows the [tail-sum formula for expectation](https://www.cs.yale.edu/homes/aspnes/classes/469/notes.pdf#page=64). Repeating an identical route on more characters changes the time required, while the mean number of attempts stays the same.
+
+The Blackwing Lair example assumes Firemaw, Ebonroc and Flamegor in that order. The mean is (1 + 0.8931 + 0.8931 × 0.8722) / (1 − 0.8931 × 0.8722 × 0.8761) ≈ **8.41 attempts**. Tap the comparison in Kill history to see the order. The saved plan is a benchmark. Earlier rates or a different kill order could give a different average. The separate cumulative chance uses the recorded rolls and their historical rates.
+
 ## Artwork
 
 World of Warcraft and its artwork belong to Blizzard Entertainment. The [Wrath 3.3.5 interface](https://github.com/s0h2x/WoTLK-3.3.5-UI-Source/tree/9b46c3a60af7d81d31ab39d6810cea2a33c49650/Interface) supplies the game logo, quest-log book and parchment, dragon and gryphon ornaments, dialog borders and controls. The stone tile comes from the [Classic UI](https://github.com/Gethe/wow-ui-textures/tree/classic/FrameGeneral). The background is a still of the [Dark Portal login scene](https://steamcommunity.com/sharedfiles/filedetails/?id=1723782545). This fan calculator is unaffiliated with Blizzard.

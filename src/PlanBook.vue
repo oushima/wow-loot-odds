@@ -7,6 +7,7 @@ import { obtainedDate } from './obtained'
 import { weeklyTotal } from './weekly'
 import WeeklyProgress from './WeeklyProgress.vue'
 import HistoryLink from './HistoryLink.vue'
+import LuckComparison from './LuckComparison.vue'
 import {
   deletePlan, nameKey, openPlan, PlanError, renamePlan, savedPlans, savePlan, setObtained, storageError,
   type LoadedPlan, type SavedPlan, type Snapshot,
@@ -226,8 +227,9 @@ onMounted(() => {
       <p v-if="loading" role="status">Loading plans</p>
       <p v-else-if="!plans.length && !error && !skipped" class="empty">{{ completed ? 'No completed plans yet.' : hasAny ? 'No active plans.' : 'No saved plans yet.' }}</p>
       <div v-else-if="plans.length" class="plan-list">
-        <div v-for="record in plans" :key="record.saved.name" class="plan-row">
+        <div v-for="(record, index) in plans" :key="record.saved.name" class="plan-row">
           <button type="button" class="item flex items-center text-left" :aria-label="(completed ? 'View drop for ' : 'Open ') + record.saved.name"
+            :aria-describedby="completed ? 'plan-luck-' + index : undefined"
             :aria-current="active?.name === record.saved.name && current?.query === record.saved.query ? 'true' : undefined"
             :disabled="busy" @click="completed ? emit('history', record.saved) : load(record)">
             <img class="item-icon" :src="imageUrl(record.saved.item)" alt="" width="42" height="42"
@@ -237,7 +239,8 @@ onMounted(() => {
               <span class="muted block">{{ record.saved.item.name === record.saved.name ? editions[record.saved.item.edition] : record.saved.item.name + ' (' + editions[record.saved.item.edition] + ')' }}</span>
               <template v-if="record.saved.obtained">
                 <span class="winner block">{{ record.saved.obtained.character }} · {{ record.saved.obtained.boss }}</span>
-                <span class="muted block">{{ units(record.saved.obtained.attempts, 'attempt') }} · {{ obtainedDate(record.saved.obtained.at) }}</span>
+                <span class="muted block">{{ obtainedDate(record.saved.obtained.at) }}</span>
+                <LuckComparison :plan="record" :description-id="'plan-luck-' + index" />
               </template>
               <template v-else>
                 <span class="muted block">{{ units(record.schedule.characters, 'character') }} for {{ units(record.schedule.weeks, 'week') }}</span>
