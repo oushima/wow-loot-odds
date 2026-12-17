@@ -1,11 +1,11 @@
 import { openDB, type DBSchema, type IDBPDatabase } from 'idb'
 import { editions, itemKey, type Item } from './catalog'
 import { loggedAttempts, validDrop, type Obtained } from './obtained'
-import { copyProfile, normalizeName, profileKey, validProfile, type Profile } from './roster'
-import { scheduleFromLink, type Schedule } from './odds'
+import { copyProfile, fullName, normalizeName, profileKey, validProfile, type Profile } from './roster'
+import { maxCount, scheduleFromLink, type Schedule } from './odds'
 import { matchSources, type Source } from './sources'
 import { logEdit, seedHistory, totals, type ArchivedWeek, type KillLog } from './history'
-import { applyWeekly, isRegion, reconcileWeekly, validWeekly, type Region, type Weekly, type WeeklyEdit } from './weekly'
+import { applyWeekly, isRegion, lineupWeekly, reconcileWeekly, validWeekly, type Region, type Weekly, type WeeklyEdit } from './weekly'
 
 export type Snapshot = { item: Item, choices: Source[], query: string }
 export type SavedPlan = Snapshot & { name: string, weekly?: Weekly, log?: KillLog, obtained?: Obtained }
@@ -129,8 +129,7 @@ export async function savedPlans(after?: string, completed = false) {
 
 export class PlanError extends Error {}
 
-export async function rosterPage(term = '', after?: string) {
-  const size = 6
+export async function rosterPage(term = '', after?: string, size = 6) {
   const prefix = normalizeName(term)
   const range = IDBKeyRange.bound(after ?? prefix, prefix + '\uffff', !!after)
   const entries = await (await database()).getAll('roster', range, size + 1)
@@ -227,7 +226,7 @@ export async function editChecklist(previous: SavedPlan, region: Region, edit: W
     if (archived && log) await tx.objectStore('history').add(archived, [log.id, log.archived])
     plan.saved.weekly = weekly
     await store.put(plan.saved, key)
-    if (edit.kind === 'region') await tx.objectStore('preferences').put(weekly.region, 'region')
+    if (edit.kind === 'region') await tx.objectStore('preferences').put(edit.region, 'region')
     await tx.done
     return plan
   } catch (error) {
@@ -239,9 +238,11 @@ export async function editChecklist(previous: SavedPlan, region: Region, edit: W
 
 // Keep each plan change and the resume pointer in the same transaction. Check
 // the previous version before replacing or deleting a plan from another tab.
-async function change(action: 'save' | 'open' | 'rename' | 'delete', previous?: SavedPlan, next?: SavedPlan) {
+async function change(action: 'save' | 'open' | 'rename' | 'delete', previous?: SavedPlan,
+  updated?: LoadedPlan, lineup?: Profile[], copyFrom?: Weekly) {
+  const next = updated?.saved
   const db = await database()
-  const tx = db.transaction(['plans', 'completed', 'preferences', 'history'], 'readwrite')
+  const tx = db.transaction(['plans', 'completed', 'preferences', 'history', 'roster'], 'readwrite')
   const completed = !!previous?.obtained
   const plans = tx.objectStore(completed ? 'completed' : 'plans')
   const other = tx.objectStore(completed ? 'plans' : 'completed')
@@ -254,15 +255,36 @@ async function change(action: 'save' | 'open' | 'rename' | 'delete', previous?: 
     if (previous && (!current || current.query !== previous.query || current.name !== previous.name)) {
       throw new PlanError(stalePlan)
     }
-    if (current && next) {
-      const updated = decodePlan(next)
+    if (current && next && updated) {
       const original = decodePlan(current)
-      if (!updated || !original || updated.schedule.item !== original.schedule.item) throw new PlanError(stalePlan)
+      if (!original || updated.schedule.item !== original.schedule.item) throw new PlanError(stalePlan)
       seedHistory(original)
       if (current.log) next.log = current.log
       if (current.obtained) next.obtained = current.obtained
-      if (current.weekly) next.weekly = reconcileWeekly(current.weekly, updated, Date.now())
     }
+    // KEEP: copies reuse roster assignments, but free-text slots and kills
+    // start empty. See the copy checks in multiselect.mjs and weekly.mjs.
+    const progress = current?.weekly ?? (copyFrom?.profiles && {
+      ...copyFrom, counts: {},
+      names: Object.fromEntries(Object.entries(copyFrom.profiles).map(([slot, member]) => [slot, fullName(member)])),
+    })
+    if (lineup && next && updated) {
+      if (JSON.stringify(previous?.weekly?.names ?? {}) !== JSON.stringify(current?.weekly?.names ?? {})
+        || JSON.stringify(previous?.weekly?.profiles ?? {}) !== JSON.stringify(current?.weekly?.profiles ?? {})) {
+        throw new PlanError(stalePlan)
+      }
+      const prior = new Map(Object.values(progress?.profiles ?? {}).map(p => [profileKey(p), p]))
+      const roster = tx.objectStore('roster')
+      await Promise.all(lineup.map(async member => {
+        const key = profileKey(member)
+        const snapshot = JSON.stringify(copyProfile(member))
+        if (JSON.stringify(prior.get(key)) !== snapshot && JSON.stringify(await roster.get(key)) !== snapshot) {
+          throw new PlanError('The roster changed. Choose characters again before saving.')
+        }
+      }))
+      next.weekly = lineupWeekly(updated, lineup, progress, Date.now())
+      if (!validWeekly(next.weekly, updated)) throw new PlanError('Choose each character only once.')
+    } else if (progress && next && updated) next.weekly = reconcileWeekly(progress, updated, Date.now())
     if (action === 'delete' && current?.log?.archived) {
       const { id, archived } = current.log
       await tx.objectStore('history').delete(IDBKeyRange.bound([id, 1], [id, archived]))
@@ -286,17 +308,26 @@ async function change(action: 'save' | 'open' | 'rename' | 'delete', previous?: 
   }
 }
 
-export async function savePlan(name: string, data: Snapshot, previous?: SavedPlan) {
-  const saved = { ...snapshot(data.item, data.choices, data.query), name: name.trim() }
-  if (!decodePlan(saved)) throw new PlanError('Check the plan name and drop sources before saving.')
-  await change('save', previous, saved)
-  return saved
+export async function savePlan(name: string, data: Snapshot, active?: SavedPlan, lineup?: Profile[]) {
+  const query = new URLSearchParams(data.query)
+  if (lineup) {
+    if (!lineup.length || lineup.length > maxCount || !lineup.every(validProfile)) throw new PlanError('Check the selected characters.')
+    query.set('characters', String(lineup.length))
+  }
+  const saved: SavedPlan = { ...snapshot(data.item, data.choices, query.toString()), name: name.trim() }
+  const plan = decodePlan(saved)
+  if (!plan) throw new PlanError('Check the plan name and drop sources before saving.')
+  const previous = active && nameKey(active.name) === nameKey(name) ? active : undefined
+  await change('save', previous, plan, lineup, previous ? undefined : active?.weekly)
+  return plan
 }
 
 export async function renamePlan(previous: SavedPlan, name: string) {
   if (!name.trim()) throw new PlanError('Enter a plan name.')
   const saved = { ...snapshot(previous.item, previous.choices, previous.query), name: name.trim() }
-  await change('rename', previous, saved)
+  const plan = decodePlan(saved)
+  if (!plan) throw new PlanError(stalePlan)
+  await change('rename', previous, plan)
   return saved
 }
 

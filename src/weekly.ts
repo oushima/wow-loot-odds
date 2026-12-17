@@ -31,7 +31,7 @@ export function weekStart(region: Region, now: number) {
 export const nextReset = (region: Region, now: number) => weekStart(region, now) + week
 
 export type Weekly = {
-  region: Region
+  region?: Region
   week: number
   names: Record<string, string>
   profiles?: Record<string, Profile>
@@ -54,6 +54,7 @@ export function weeklyRows(plan: LoadedPlan) {
 }
 
 export function currentWeekly(progress: Weekly, now: number): Weekly {
+  if (!progress.region) return progress
   const start = weekStart(progress.region, now)
   return start === progress.week ? progress : { ...progress, week: start, counts: {} }
 }
@@ -75,7 +76,7 @@ export function weeklyTotal(plan: LoadedPlan, now: number) {
   // supplies the rate, which may be a personal override of the source estimate.
   const completed = new Map<string, number>()
   const progress = plan.saved.weekly
-  if (progress && progress.week === weekStart(progress.region, now)) {
+  if (progress?.region && progress.week === weekStart(progress.region, now)) {
     for (const cell in progress.counts) {
       const key = cell.slice(cell.indexOf(':') + 1)
       completed.set(key, (completed.get(key) ?? 0) + progress.counts[cell])
@@ -91,11 +92,14 @@ function validSlot(slot: string, characters: number) {
 }
 
 export function validWeekly(progress: Weekly, plan: LoadedPlan) {
-  if (!progress || !isRegion(progress.region) || !Number.isSafeInteger(progress.week)
-    || weekStart(progress.region, progress.week) !== progress.week) return false
+  if (!progress || !Number.isSafeInteger(progress.week)) return false
   const { names, counts } = progress
   if (!names || !counts || typeof names !== 'object' || typeof counts !== 'object'
     || Array.isArray(names) || Array.isArray(counts)) return false
+  // A lineup can be saved before the player chooses a reset region.
+  if (progress.region === undefined) {
+    if (progress.week !== 0 || !progress.profiles || Object.keys(counts).length) return false
+  } else if (!isRegion(progress.region) || weekStart(progress.region, progress.week) !== progress.week) return false
   const { characters } = plan.schedule
   if (!Object.entries(names).every(([slot, name]) =>
     validSlot(slot, characters) && typeof name === 'string' && name.trim())) return false
@@ -136,11 +140,44 @@ export function reconcileWeekly(previous: Weekly, plan: LoadedPlan, now: number)
   return result
 }
 
+export function lineupWeekly(plan: LoadedPlan, profiles: Profile[], previous: Weekly | undefined, now: number): Weekly {
+  const region = previous?.region
+  const week = region ? weekStart(region, now) : 0
+  const names: Weekly['names'] = {}
+  const members: Record<string, Profile> = {}
+  const counts: Weekly['counts'] = {}
+  const slots = new Map<string, number>()
+  profiles.forEach((profile, index) => {
+    const slot = index + 1
+    names[slot] = fullName(profile)
+    members[slot] = copyProfile(profile)
+    slots.set(profileKey(profile), slot)
+  })
+  // KEEP: removing the first character shifts later slots. Rebuild from
+  // this week's seeded log by name, realm and source so undo still finds
+  // the right kill. See the lineup reorder test in roster.test.ts.
+  const last = plan.saved.log?.latest
+  if (last && last.week === week && last.region === region) {
+    const limits = new Map(targets(plan).map(row => [row.key, row.runs]))
+    for (const entry of last.entries) {
+      const slot = slots.get(normalizeName(entry.character))
+      if (!slot) continue
+      entry.slot = slot
+      const limit = limits.get(entry.key)
+      if (limit) {
+        const cell = slot + ':' + entry.key
+        counts[cell] = Math.min(limit, (counts[cell] ?? 0) + entry.count)
+      }
+    }
+  }
+  return { region, week, names, profiles: members, counts }
+}
+
 export function applyWeekly(plan: LoadedPlan, region: Region, edit: WeeklyEdit, now: number): Weekly | null {
   const existing = plan.saved.weekly
-  if (existing && existing.region !== region) return null
-  const progress: Weekly = existing ? currentWeekly(existing, now)
-    : { region, week: weekStart(region, now), names: {}, counts: {} }
+  if (existing?.region && existing.region !== region) return null
+  const progress: Weekly = existing?.region ? currentWeekly(existing, now)
+    : { names: {}, counts: {}, ...existing, region, week: weekStart(region, now) }
   if (edit.kind === 'region') return { ...progress, region: edit.region, week: weekStart(edit.region, now) }
   if (!validSlot(String(edit.slot), plan.schedule.characters)) return null
   if (edit.kind === 'name') {

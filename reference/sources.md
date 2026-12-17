@@ -119,7 +119,11 @@ Drops rated **As expected** or **Check rates** still contribute to totals and av
 
 ## Character roster
 
-Open **My plans → Roster → Add character**. Enter a name and realm, then choose a class. A name and realm identify one character, ignoring capitalization. Use **Roster** next to a weekly checklist slot or **Choose from roster** when recording a drop. You can also add and select a character directly in either picker.
+Open **My plans → Roster → Add character**. Enter a name and realm, then choose a class. A name and realm identify one character, ignoring capitalization.
+
+In **Save plan → Choose characters**, tick names on any page. **Select all** includes the entire roster. After a search, **Select matches** adds everyone whose name starts with the search text. **Selected** shows the group for review, including anyone previously removed from the roster. The preview shows the full weekly schedule before any kills are checked off.
+
+Choose **Use selected** and then **Save** or **Update plan**. The selection replaces the character count and assigns every slot. Returning characters keep this week’s checks by name, realm and source. Removed characters’ attempts stay in history. A new plan name copies roster assignments with a fresh checklist. Manually typed slots start blank. Skip the picker to use the manual count. **Roster** beside a checklist slot still lets you change one character. **Choose from roster** also works when recording a drop.
 
 The weekly reset preserves assignments. Switching a slot to a different character keeps the previous kills in history. Saved plans retain their own copy of the character details when the roster changes. Select an edited character again to update a plan. Backups include the entire roster even when there are no plans. Imports keep existing entries for the same name and realm. Shared links omit the roster.
 

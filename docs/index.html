@@ -8,17 +8,23 @@
     <meta name="description" content="Calculate the chance of getting a World of Warcraft item over repeated runs. Search Retail and Classic items and plan your weekly farm.">
     <title>WoW Loot Odds — Drop Chance Calculator</title>
     <link rel="icon" type="image/png" href="./wow.png">
-    <link rel="preload" href="./art/portal.webp" as="image">
-    <link rel="preload" href="./art/logo.webp" as="image">
-    <link rel="preload" href="./assets/paper-CQgkfWwv.webp" as="image">
-    <link rel="preload" href="./assets/rock-CBawnPDj.webp" as="image">
-    <link rel="preload" href="./assets/leather-DYriiP7y.webp" as="image">
-    <link rel="preload" href="./assets/dragon-DMPJqEvO.webp" as="image">
-    <link rel="preload" href="./assets/gryphon-Dk57SaYe.webp" as="image" media="(min-width: 1060px)">
-    <script type="module" crossorigin src="./assets/index-UMaiKaP-.js"></script>
-    <link rel="stylesheet" crossorigin href="./assets/index-DfDxTdRu.css">
+    <script type="module" crossorigin src="./assets/index-Bm1hVsWf.js"></script>
+    <link rel="stylesheet" crossorigin href="./assets/index-F1UBRT2r.css">
   </head>
   <body>
+    <!-- KEEP: on a second LAN reload WebKit reported six unused preload links
+         after HTTP 304. Decode real images before first paint (verifyMulti and coldStart). -->
+    <div hidden>
+      <img src="./art/portal.webp" alt="">
+      <img src="./assets/paper-CQgkfWwv.webp" alt="">
+      <img src="./assets/rock-CBawnPDj.webp" alt="">
+      <img src="./assets/leather-DYriiP7y.webp" alt="">
+      <img src="./assets/dragon-DMPJqEvO.webp" alt="">
+      <picture>
+        <source media="(min-width: 1060px)" srcset="./assets/gryphon-Dk57SaYe.webp">
+        <img src="./art/logo.webp" alt="">
+      </picture>
+    </div>
     <div id="app" data-starting></div>
     <noscript>
       <h1>WoW Loot Odds</h1>

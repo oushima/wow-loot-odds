@@ -2,7 +2,7 @@
 import { computed, onMounted, ref, shallowRef } from 'vue'
 import { fallbackIcon, imageUrl } from './catalog'
 import { units } from './odds'
-import { attemptInput, defaults } from './obtained'
+import { attemptInput, defaults, matchesRecipient } from './obtained'
 import { PlanError, readForDrop, setObtained, storageError, type LoadedPlan, type SavedPlan } from './plans'
 import { sourceLabel } from './sources'
 import { weeklyRows } from './weekly'
@@ -52,8 +52,7 @@ function loggedChoice(value: boolean) {
 
 function suggestLogged() {
   const previous = plan.value?.saved.log?.latest?.entries
-  loggedChoice(!!previous?.some(row => row.slot === slotNumber.value && row.key === key.value
-    && (!member.value || !row.profile || profileKey(member.value) === profileKey(row.profile))))
+  loggedChoice(!!previous?.some(row => row.key === key.value && matchesRecipient(row, slotNumber.value, member.value)))
 }
 
 function chooseCharacter(value: string) {

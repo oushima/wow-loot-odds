@@ -10,6 +10,7 @@ import { verifyHistory } from './history.mjs'
 import { verifyObtained } from './obtained.mjs'
 import { verifyStats } from './stats.mjs'
 import { verifyRoster } from './roster.mjs'
+import { verifyMulti } from './multiselect.mjs'
 import { preview } from 'vite'
 import checker from 'vnu-jar'
 
@@ -617,15 +618,17 @@ try {
         await writeFile(file, await page.content())
         snapshots.push(file)
       })
-      rosterBackup = await verifyRoster(browser, url, rosterBackup, async (page, state) => {
+      const captureRoster = async (page, state) => {
         if (!server || engine !== chromium) return
-        if (state === 'roster-desktop') {
+        if (state === 'lineup-desktop') {
           await page.screenshot({ path: output + '/readme.jpg', quality: 92, animations: 'disabled' })
         }
         const file = output + '/' + state + '.html'
         await writeFile(file, await page.content())
         snapshots.push(file)
-      })
+      }
+      rosterBackup = await verifyRoster(browser, url, rosterBackup, captureRoster)
+      await verifyMulti(browser, url, captureRoster)
       await verifyWeekly(browser, url, async (page, state) => {
         if (!server || engine !== chromium) return
         const file = output + '/' + state + '.html'

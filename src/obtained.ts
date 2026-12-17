@@ -1,8 +1,8 @@
 import type { LoadedPlan } from './plans'
-import { legacyWeek, totals } from './history'
+import { legacyWeek, totals, type Entry } from './history'
 import { logMissForRuns, weeklyPercent } from './odds'
 import { weeklyRows } from './weekly'
-import { matchesProfile, type Profile } from './roster'
+import { matchesProfile, normalizeName, profileKey, type Profile } from './roster'
 
 export type Obtained = {
   slot: number
@@ -32,12 +32,18 @@ export function loggedAttempts(plan: LoadedPlan) {
   return log ? totals(log.latest, log.before).attempts : totals(legacyWeek(plan)).attempts
 }
 
+export function matchesRecipient(entry: Entry, slot: number | null, member?: Profile) {
+  return member ? profileKey(member) === normalizeName(entry.character) : slot === entry.slot
+}
+
 export function defaults(plan: LoadedPlan) {
   const { saved, schedule } = plan
   const logged = loggedAttempts(plan)
   const rows = weeklyRows(plan)
   const latest = saved.log?.latest?.entries.at(-1)
-  const slot = saved.obtained?.slot ?? (latest && latest.slot <= schedule.characters ? latest.slot : 1)
+  const memberSlot = latest?.profile && Object.entries(saved.weekly?.profiles ?? {})
+    .find(([, profile]) => matchesRecipient(latest, null, profile))?.[0]
+  const slot = saved.obtained?.slot ?? (memberSlot ? Number(memberSlot) : latest && latest.slot <= schedule.characters ? latest.slot : 1)
   const key = saved.obtained?.key ?? rows.find(row => row.key === latest?.key)?.key ?? rows[0].key
   return { slot, key, logged }
 }

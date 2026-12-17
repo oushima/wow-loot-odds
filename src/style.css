@@ -488,6 +488,24 @@ input::placeholder { color: #bfb9ad; }
 .member-info:hover, .member-info[aria-pressed=true], .pick-member:hover { background-color: #64431f75; }
 .member-info[aria-pressed=true] { box-shadow: inset 3px 0 var(--gold); }
 .member-actions { display: grid; grid-template-columns: 1fr 1.5fr; gap: 8px; }
+.plan-lineup {
+  display: grid; gap: 6px; margin-top: 12px; padding: 10px 12px;
+  background: #0706049c; border-block: 1px solid #82776277;
+}
+.plan-lineup .field-label { font-size: 17px; }
+.plan-lineup .clear-member { justify-self: start; font-size: 15px; }
+.character-book.bulk-roster { gap: 9px; }
+.lineup-title, .lineup-tools { display: flex; align-items: center; justify-content: space-between; gap: 6px; flex-wrap: wrap; }
+.lineup-tools button {
+  color: var(--gold); padding-block: 5px; font-size: 15px; font-weight: 600;
+  transition: color .15s, opacity .15s;
+}
+.lineup-tools button:hover { color: var(--ivory); }
+.bulk-roster .member-info { margin: 0; padding-block: 7px; transition: background-color .15s, box-shadow .15s; }
+.bulk-roster .member-info:has(:checked) { background-color: #64431f75; box-shadow: inset 3px 0 var(--gold); }
+.bulk-roster .member-info input { flex: none; margin-left: auto; }
+.plan-book .bulk-roster input.inset { margin: 0; }
+.lineup-summary { text-align: center; font-weight: 600; font-variant-numeric: tabular-nums; }
 .roster-editor .field-label { font-size: 17px; margin-bottom: 5px; }
 .roster-editor .filter-trigger span, #roster-class [role=option] {
   display: flex; align-items: center; gap: 8px; font-weight: 600;

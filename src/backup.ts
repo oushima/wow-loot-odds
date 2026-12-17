@@ -154,9 +154,9 @@ export function restoreHistory({ history, ...record }: PortablePlan) {
 function sameFarm(existing: SavedPlan, incoming: PortablePlan) {
   if (existing?.query !== incoming.query) return false
   const plan = portable(existing)
-  // An older backup must not undo newer checks or create a copy of the same farm.
-  return plan && JSON.stringify({ ...plan, name: incoming.name, weekly: undefined })
-    === JSON.stringify({ ...incoming, weekly: undefined, history: undefined })
+  // Ignore weekly progress, but keep different groups of the same size.
+  return plan && JSON.stringify({ ...plan, name: incoming.name, weekly: plan.weekly?.profiles })
+    === JSON.stringify({ ...incoming, weekly: incoming.weekly?.profiles, history: undefined })
 }
 
 export function mergeBackup(local: Map<string, SavedPlan>, backup: Backup) {

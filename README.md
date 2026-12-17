@@ -2,17 +2,15 @@
 
 [**Open the calculator**](https://oushima.github.io/wow-loot-odds/) · [Farm all three Blackwing Lair bosses](https://oushima.github.io/wow-loot-odds/?item=classic%3A19395&characters=2&weeks=4&kill=a-blackwing_lair-firemaw-n%3A10.69%3A1&kill=a-blackwing_lair-ebonroc-n%3A12.78%3A1&kill=a-blackwing_lair-flamegor-n%3A12.39%3A1)
 
-[![A reusable roster with two characters named Moonleaf on different realms, each with a class icon](reference/calculator-1df6e6e9bc02.jpg)](https://oushima.github.io/wow-loot-odds/)
+[![Two Moonleaf characters selected for six weekly boss kills with a 53.43% drop chance](reference/calculator-c72df515f66d.jpg)](https://oushima.github.io/wow-loot-odds/)
 
-Save names, realms and classes in **My plans → Roster**. Search **204,636 item IDs**, choose your bosses and **Save plan**. Use **Roster** beside a checklist slot to assign a character.
+Search **204,636 item IDs** and choose your bosses. In **Save plan → Choose characters**, tick your alts or **Select all**. The count and weekly odds update as you go. Pick **Use selected**, then **Save** or **Update plan**.
 
-Use **Mark as obtained** to record a drop. Compare [character stats](reference/sources.md#character-stats) in **My plans → Stats → Characters**. **Export all** backs up the [roster](reference/sources.md#character-roster) and plans.
+Track kills in the weekly checklist and **Mark as obtained** when the item drops. In **My plans**, manage your [roster](reference/sources.md#character-roster), compare [character stats](reference/sources.md#character-stats) or **Export all** for a backup.
 
 ### What the odds mean
 
-Stormvale won **2 items** in 122 attempts. The drop rates added up to 1.45 expected items, so Stormvale earned **1.38×** the expected drops.
-
-Only eligible rolls count. Past misses leave the next kill’s rate unchanged. [Rates and lockouts](reference/sources.md).
+Kill three Blackwing Lair bosses on two characters for **six rolls** in total. The example rates give a **53.43%** chance of at least one Rejuvenating Gem that week. Only eligible rolls count. Past misses leave the next kill’s rate unchanged. [Rates and lockouts](reference/sources.md).
 
 ### Run locally
 

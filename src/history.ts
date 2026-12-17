@@ -62,7 +62,7 @@ function entry(plan: LoadedPlan, progress: Weekly, slot: number, key: string, co
 // week, even when the visible checklist has already reset.
 export function legacyWeek(plan: LoadedPlan): KillWeek | undefined {
   const progress = plan.saved.weekly
-  if (!progress) return
+  if (!progress?.region) return
   const entries = Object.entries(progress.counts).map(([cell, count]) => {
     const [slot, key] = cell.split(':')
     return entry(plan, progress, Number(slot), key, count)
@@ -103,11 +103,12 @@ function record(entries: Entry[], attempt: Entry) {
 // KEEP: record only the committed count change before replacing the checklist.
 // Fast steps at the cap and a reset must not add phantom kills. See history.test.ts.
 export function logEdit(plan: LoadedPlan, next: Weekly, edit: WeeklyEdit, now: number): ArchivedWeek | undefined {
+  if (!next.region) return
   seedHistory(plan)
   const previous = plan.saved.weekly
   const latest = plan.saved.log?.latest
   if (edit.kind === 'region' || edit.kind === 'name' || edit.kind === 'assign') {
-    if (latest && previous && latest.week === previous.week && latest.region === previous.region
+    if (latest && previous?.region && latest.week === previous.week && latest.region === previous.region
       && previous.week === weekStart(previous.region, now)) {
       if (edit.kind === 'region') {
         latest.region = next.region

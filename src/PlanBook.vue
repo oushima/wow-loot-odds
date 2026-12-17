@@ -1,7 +1,9 @@
 <script setup lang="ts" vapor>
 import { computed, nextTick, onMounted, ref, shallowRef } from 'vue'
 import { editions, fallbackIcon, imageUrl } from './catalog'
-import { units } from './odds'
+import { scheduleFromLink, units } from './odds'
+import { fullName, type Profile } from './roster'
+import CharacterRoster from './CharacterRoster.vue'
 import type { TransferResult } from './backup'
 import { obtainedDate } from './obtained'
 import { weeklyTotal } from './weekly'
@@ -22,7 +24,7 @@ const props = defineProps<{
   now: number
 }>()
 const emit = defineEmits<{
-  saved: [plan: SavedPlan]
+  saved: [plan: LoadedPlan]
   loaded: [plan: LoadedPlan]
   track: [plan: SavedPlan]
   history: [plan: SavedPlan]
@@ -54,6 +56,24 @@ const error = ref('')
 const updating = computed(() => action.value === 'save' && props.active
   && nameKey(props.active.name) === nameKey(title.value))
 const editing = computed(() => action.value === 'rename' || action.value === 'save')
+const schedule = computed(() => props.current && scheduleFromLink(props.current.query))
+const choosing = ref(false)
+const chooseButton = ref<HTMLButtonElement>()
+const lineup = shallowRef<Profile[]>()
+const assigned = computed(() => Object.values(props.active?.weekly?.profiles ?? {}))
+const preview = computed(() => {
+  const count = schedule.value?.characters ?? 0
+  const members = lineup.value ?? Object.entries(props.active?.weekly?.profiles ?? {})
+    .filter(([slot]) => Number(slot) <= count).map(([, member]) => member)
+  return members.slice(0, 4).map(fullName).join(' · ') + (members.length > 4 ? ' and ' + (members.length - 4) + ' more' : '')
+})
+
+async function finishSelection(members?: Profile[]) {
+  if (members) lineup.value = members
+  choosing.value = false
+  await nextTick()
+  chooseButton.value?.focus({ preventScroll: true })
+}
 
 async function focusName() {
   await nextTick()
@@ -68,6 +88,7 @@ function list() {
 }
 
 function begin(mode: 'save' | 'rename' | 'remove' | 'reopen', plan?: SavedPlan) {
+  lineup.value = undefined
   target.value = plan
   title.value = plan?.name ?? props.active?.name ?? props.current?.item.name ?? ''
   error.value = ''
@@ -176,7 +197,7 @@ function submit() {
   if (editing.value && !title.value.trim()) return
   run(async () => {
     if (action.value === 'save' && props.current) {
-      const saved = await savePlan(title.value, props.current, updating.value ? props.active : undefined)
+      const saved = await savePlan(title.value, props.current, props.active, lineup.value)
       emit('saved', saved)
       return
     }
@@ -209,7 +230,7 @@ onMounted(() => {
 
 <template>
   <div class="plan-book">
-    <p v-if="action === 'save'" class="muted">The last plan you save or open loads on your next visit. Clearing site data removes saved plans.</p>
+    <p v-if="action === 'save' && !choosing" class="muted">The last plan you save or open loads on your next visit. Clearing site data removes saved plans.</p>
     <template v-if="action === 'list'">
       <div class="backups">
         <p class="muted">Export your plans and roster before switching devices or clearing site data. Import keeps existing entries.</p>
@@ -287,11 +308,25 @@ onMounted(() => {
       <button v-if="current && !loading && !completed" type="button" class="game-button w-full" :disabled="busy"
         @click="begin('save')">Save current plan</button>
     </template>
+    <CharacterRoster v-else-if="choosing && schedule" :schedule="schedule" :lineup="lineup ?? assigned"
+      @apply="finishSelection" @cancel="finishSelection()" @busy="emit('busy', $event)" />
     <form v-else @submit.prevent="submit">
       <template v-if="editing">
         <label class="field-label block" for="plan-name">{{ action === 'rename' ? 'New plan name' : 'Plan name' }}</label>
         <input ref="field" id="plan-name" class="inset w-full" v-model="title" autocomplete="off" :disabled="busy">
         <p v-if="action === 'save' && active" class="muted">Use a different name to save a separate copy.</p>
+        <div v-if="action === 'save' && schedule" class="plan-lineup">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <strong class="field-label">{{ units(lineup?.length ?? schedule.characters, 'character') }} per week</strong>
+            <button type="button" ref="chooseButton" class="roster-link" :disabled="busy" @click="choosing = true; error = ''">
+              <BaseIcon name="roster" />Choose characters
+            </button>
+          </div>
+          <p v-if="preview" class="muted">{{ preview }}</p>
+          <p v-else class="muted">Choose from your roster to set the count automatically.</p>
+          <p v-if="lineup && updating" class="muted">Only selected characters will be on the checklist. Past kills stay in history.</p>
+          <button v-if="lineup" type="button" class="clear-member" :disabled="busy" @click="lineup = undefined">Undo selection</button>
+        </div>
       </template>
       <p v-else-if="action === 'reopen'">Move <strong>{{ target?.name }}</strong> back to Active? This removes the drop record and keeps your checklist and kill history.</p>
       <p v-else>Delete <strong>{{ target?.name }}</strong> and its kill history from this browser?</p>

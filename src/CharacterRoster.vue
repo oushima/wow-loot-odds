@@ -1,10 +1,11 @@
 <script setup lang="ts" vapor>
-import { nextTick, onMounted, ref, shallowRef, watch } from 'vue'
+import { computed, nextTick, onMounted, ref, shallowReactive, shallowRef, watch } from 'vue'
+import { forecast, maxCount, units, weeklyPercent, type Schedule } from './odds'
 import BaseIcon from './BaseIcon.vue'
 import ItemFilter from './ItemFilter.vue'
 import { changeProfile, PlanError, rosterPage, storageError } from './plans'
 import {
-  classColors, classIcon, classOptions, fullName, profileKey,
+  classColors, classIcon, classOptions, copyProfile, fullName, profileKey,
   type ClassName, type Profile,
 } from './roster'
 
@@ -14,8 +15,10 @@ const props = defineProps<{
   suggestion?: string
   assigned?: Record<string, Profile>
   characterSlot?: number
+  schedule?: Schedule
+  lineup?: Profile[]
 }>()
-const emit = defineEmits<{ select: [profile?: Profile], cancel: [], busy: [value: boolean] }>()
+const emit = defineEmits<{ select: [profile?: Profile], apply: [members: Profile[]], cancel: [], busy: [value: boolean] }>()
 const mode = ref<'list' | 'form' | 'remove'>('list')
 const target = shallowRef<Profile>()
 const name = ref('')
@@ -31,6 +34,44 @@ const members = shallowRef<Profile[]>([])
 const pages = ref<string[]>([])
 const nextPage = ref<string>()
 let serial = 0
+const selected = shallowReactive(new Map(props.lineup?.map(member => [profileKey(member), member])))
+const review = shallowRef<Profile[]>()
+const reviewPage = ref(0)
+const displayed = computed(() => review.value?.slice(reviewPage.value * 6, reviewPage.value * 6 + 6) ?? members.value)
+const perCharacter = computed(() => props.schedule && forecast({ ...props.schedule, characters: 1 }))
+const selectionSummary = computed(() => {
+  const farm = perCharacter.value
+  const count = selected.size
+  if (!farm || !count) return 'Select characters to set the weekly count.'
+  return units(count, 'character') + ' · ' + units(farm.attempts * count, 'run') + ' · '
+    + weeklyPercent(farm.logMiss, count) + ' per week'
+})
+
+function toggle(member: Profile) {
+  const key = profileKey(member)
+  if (!selected.delete(key)) selected.set(key, member)
+}
+
+function showSelection() {
+  reviewPage.value = 0
+  review.value = review.value ? undefined : [...selected.values()]
+}
+
+async function selectAll() {
+  const term = search.value
+  const request = ++serial
+  loading.value = true
+  try {
+    const result = await rosterPage(term, undefined, maxCount)
+    if (request !== serial) return
+    if (result.next) throw new PlanError('Narrow your search before selecting all.')
+    for (const member of result.profiles) selected.set(profileKey(member), member)
+  } catch (reason) {
+    if (request === serial) error.value = reason instanceof PlanError ? reason.message : storageError
+  } finally {
+    if (request === serial) loading.value = false
+  }
+}
 
 async function load(path: string[] = []) {
   const request = ++serial
@@ -79,13 +120,17 @@ async function submit() {
   busy.value = true
   emit('busy', true)
   error.value = ''
-  let selected: Profile | undefined
+  let choice: Profile | undefined
   try {
     await changeProfile(previous, next)
     mode.value = 'list'
     if (props.picking && next && !previous && !inUse(next)) {
-      selected = next
+      choice = next
     } else {
+      if (props.schedule && next) {
+        review.value = undefined
+        selected.set(profileKey(next), next)
+      }
       message.value = next ? fullName(next) + (previous ? ' updated.' : ' added.') : 'Character removed.'
       if (search.value) search.value = ''
       else await load()
@@ -96,7 +141,7 @@ async function submit() {
     busy.value = false
     emit('busy', false)
   }
-  if (selected) emit('select', selected)
+  if (choice) emit('select', choice)
 }
 
 watch(search, () => { message.value = ''; load() })
@@ -104,18 +149,35 @@ onMounted(() => load())
 </script>
 
 <template>
-  <div class="character-book">
+  <div class="character-book" :class="{ 'bulk-roster': schedule }">
     <template v-if="mode === 'list'">
-      <h3 v-if="picking">{{ characterSlot ? 'Choose character ' + characterSlot : 'Choose from roster' }}</h3>
+      <div v-if="schedule" class="lineup-title">
+        <h3>Choose characters</h3>
+        <button type="button" class="roster-link" @click="edit()"><BaseIcon name="roster" />Add character</button>
+      </div>
+      <h3 v-else-if="picking">{{ characterSlot ? 'Choose character ' + characterSlot : 'Choose from roster' }}</h3>
       <p v-else class="muted">Save characters once and choose them from any weekly checklist or drop form.</p>
-      <input v-if="search || members.length || pages.length" type="search" class="inset w-full" aria-label="Search roster"
+      <input v-if="!review && (search || members.length || pages.length)" type="search" class="inset w-full" aria-label="Search roster"
         v-model="search" placeholder="Search by character name" autocomplete="off">
+      <div v-if="schedule && (review || members.length || selected.size || search)" class="lineup-tools">
+        <button v-if="!review" type="button" :disabled="loading || !members.length" @click="selectAll">{{ search ? 'Select matches' : 'Select all' }}</button>
+        <button type="button" :disabled="loading || (!review && !selected.size)" @click="showSelection">{{ review ? 'Back to roster' : 'Selected (' + selected.size + ')' }}</button>
+        <button type="button" :disabled="loading || !selected.size" @click="selected.clear(); review = undefined">Clear all</button>
+      </div>
       <p v-if="message" role="status">{{ message }}</p>
       <p v-if="loading && !members.length" role="status">Loading characters</p>
-      <p v-else-if="!members.length && !error" class="empty">{{ search ? 'No matching characters.' : 'No characters saved yet.' }}</p>
-      <div v-else-if="members.length" class="member-list source-scroll" :inert="busy || loading">
-        <div v-for="member in members" :key="profileKey(member)" class="member-row">
-          <button type="button" class="member-info" :disabled="inUse(member)"
+      <p v-else-if="!displayed.length && !error" class="empty">{{ search ? 'No matching characters.' : 'No characters saved yet.' }}</p>
+      <div v-else-if="displayed.length" class="member-list source-scroll" :inert="busy || loading">
+        <div v-for="member in displayed" :key="profileKey(member)" class="member-row">
+          <label v-if="schedule" class="member-info toggle">
+            <img class="item-icon" :src="classIcon(member.className)" alt="" width="40" height="40">
+            <span class="min-w-0">
+              <strong class="block" :style="{ color: classColors[member.className] }">{{ member.name }}</strong>
+              <span class="block muted">{{ member.realm }} · {{ member.className }}</span>
+            </span>
+            <input type="checkbox" :aria-label="fullName(member)" :checked="selected.has(profileKey(member))" @change="toggle(member)">
+          </label>
+          <button v-else type="button" class="member-info" :disabled="inUse(member)"
             :aria-label="(picking ? 'Choose ' : 'Edit ') + fullName(member)"
             :aria-pressed="picking ? current && profileKey(member) === profileKey(current) || false : undefined"
             @click="picking ? emit('select', member) : edit(member)">
@@ -127,14 +189,19 @@ onMounted(() => load())
             </span>
             <BaseIcon v-if="picking && !inUse(member)" name="right" />
           </button>
-          <div v-if="!picking" class="plan-tools flex">
+          <div v-if="!picking && !schedule" class="plan-tools flex">
             <button type="button" :aria-label="'Edit character ' + fullName(member)" title="Edit character" @click="edit(member)"><BaseIcon name="edit" /></button>
             <button type="button" :aria-label="'Remove ' + fullName(member)" title="Remove from roster"
               @click="target = member; mode = 'remove'"><BaseIcon name="trash" /></button>
           </div>
         </div>
       </div>
-      <div v-if="nextPage || pages.length" class="paging flex items-center justify-center gap-2">
+      <div v-if="review && review.length > 6" class="paging flex items-center justify-center gap-2">
+        <button type="button" class="previous" aria-label="Previous selected page" :disabled="!reviewPage" @click="reviewPage--"></button>
+        <span>Page {{ reviewPage + 1 }}</span>
+        <button type="button" class="next" aria-label="Next selected page" :disabled="(reviewPage + 1) * 6 >= review.length" @click="reviewPage++"></button>
+      </div>
+      <div v-else-if="!review && (nextPage || pages.length)" class="paging flex items-center justify-center gap-2">
         <button type="button" class="previous" aria-label="Previous roster page" :disabled="!pages.length || loading"
           @click="load(pages.slice(0, -1))"></button>
         <span>Page {{ pages.length + 1 }}</span>
@@ -142,7 +209,13 @@ onMounted(() => load())
           @click="nextPage && load([...pages, nextPage])"></button>
       </div>
       <button v-if="picking && current" class="clear-member" type="button" @click="emit('select')">Use a typed name instead</button>
-      <div class="member-actions">
+      <p v-if="schedule" class="lineup-summary" role="status">{{ selectionSummary }}</p>
+      <div v-if="schedule" class="member-actions">
+        <button type="button" class="game-button" @click="emit('cancel')">Cancel</button>
+        <button type="button" class="game-button" :disabled="loading || !selected.size || selected.size > maxCount"
+          @click="emit('apply', Array.from(selected.values(), copyProfile))">Use selected</button>
+      </div>
+      <div v-else class="member-actions">
         <button type="button" class="game-button" :aria-label="picking ? 'Cancel roster selection' : 'Back to My plans'"
           @click="emit('cancel')">{{ picking ? 'Cancel' : 'My plans' }}</button>
         <button type="button" class="game-button" @click="edit()">Add character</button>
@@ -167,7 +240,7 @@ onMounted(() => load())
       <div class="member-actions">
         <button type="button" class="game-button" :disabled="busy" @click="cancelEdit">Cancel</button>
         <button type="submit" class="game-button" :disabled="busy || (mode === 'form' && (!name.trim() || !realm.trim() || !className))">
-          {{ mode === 'remove' ? 'Remove' : picking ? 'Save and select' : 'Save character' }}
+          {{ mode === 'remove' ? 'Remove' : picking || schedule ? 'Save and select' : 'Save character' }}
         </button>
       </div>
     </form>

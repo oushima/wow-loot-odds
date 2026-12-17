@@ -1,12 +1,13 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { makeBackup, parseBackup, restoreHistory } from '../src/backup'
+import { makeBackup, mergeBackup, parseBackup, restoreHistory } from '../src/backup'
 import { characterFarm, newRoster, rankCharacters } from '../src/characters'
 import { cumulative, logEdit } from '../src/history'
+import { defaults, matchesRecipient } from '../src/obtained'
 import { defaultPlan, scheduleParams } from '../src/odds'
 import { decodePlan, snapshot, type LoadedPlan } from '../src/plans'
 import { classOptions, fullName, profileKey, type Profile } from '../src/roster'
-import { applyWeekly, currentWeekly, reconcileWeekly, weekStart, type WeeklyEdit } from '../src/weekly'
+import { applyWeekly, currentWeekly, lineupWeekly, reconcileWeekly, validWeekly, weeklyTotal, weekStart, type WeeklyEdit } from '../src/weekly'
 
 const one: Profile = { name: 'Moonleaf', realm: 'Silvermoon', className: 'Druid' }
 const two: Profile = { name: 'Moonleaf', realm: 'Draenor', className: 'Mage' }
@@ -98,4 +99,73 @@ test('roster-only backups round trip and reject duplicated names on the same rea
   assert.deepEqual(parseBackup(JSON.stringify(file)), file)
   file.roster!.push({ ...one, name: one.name.toLowerCase() })
   assert.throws(() => parseBackup(JSON.stringify(file)), /Duplicate character/)
+})
+
+test('a fresh lineup needs no guessed reset region, survives backup and rejects pre-region kills', () => {
+  const plan = farm()
+  const first = lineupWeekly(plan, [one, two], undefined, now)
+  assert.equal(first.region, undefined)
+  assert.ok(validWeekly(first, plan))
+  assert.equal(validWeekly({ ...first, counts: { '1:boss': 1 } }, plan), false)
+  assert.equal(validWeekly(lineupWeekly(plan, [one, one], undefined, now), plan), false)
+  plan.saved.weekly = first
+  const backup = parseBackup(JSON.stringify(makeBackup(new Map([['icecrown', plan.saved]]))))
+  assert.deepEqual(backup.plans[0].weekly?.profiles, { 1: one, 2: two })
+  edit(plan, { kind: 'region', region: 'eu' })
+  edit(plan, tick)
+  assert.equal(plan.saved.weekly?.names[1], fullName(one))
+  assert.equal(mergeBackup(new Map([['icecrown', plan.saved]]), backup).duplicates, 1)
+  plan.saved.weekly = lineupWeekly(plan, [two, one], plan.saved.weekly, now)
+  assert.equal(mergeBackup(new Map([['icecrown', plan.saved]]), backup).renamed, 1)
+})
+
+test('lineup reorder keeps each realm’s kills, undo, returning characters and winning roll together', () => {
+  const plan = farm()
+  const third: Profile = { name: 'Ivy', realm: 'Silvermoon', className: 'Warrior' }
+  const fourth: Profile = { name: 'Stormvale', realm: 'Argent Dawn', className: 'Paladin' }
+  const choose = (...members: Profile[]) => {
+    plan.schedule.characters = members.length
+    plan.saved.weekly = lineupWeekly(plan, members, plan.saved.weekly, now)
+  }
+  choose(third, one, two)
+  edit(plan, tick)
+  edit(plan, { ...tick, slot: 2 })
+  edit(plan, { ...tick, slot: 3 })
+  choose(one, two, fourth)
+  assert.deepEqual(plan.saved.weekly?.counts, { '1:boss': 1, '2:boss': 1 })
+  assert.equal(weeklyTotal(plan, now).done, 2)
+  assert.equal(defaults(plan).slot, 2)
+  edit(plan, { ...tick, slot: 2, value: 0 })
+  assert.deepEqual(plan.saved.log?.latest?.entries.map(e => e.character), [fullName(third), fullName(one)])
+  choose(one, third)
+  assert.deepEqual(plan.saved.weekly?.counts, { '1:boss': 1, '2:boss': 1 })
+  choose(one)
+  assert.equal(cumulative(plan.saved.log).attempts, 2)
+  assert.equal(weeklyTotal(plan, now).done, 1)
+  plan.saved.obtained = { character: fullName(one), profile: one, slot: 1, key: 'boss', attempts: 2,
+    alreadyLogged: true, at: now, boss: 'The Lich King', detail: 'Icecrown' }
+  const stats = newRoster()
+  characterFarm(plan).finish(stats)
+  assert.deepEqual(rankCharacters(stats).rows.map(r => [r.name, r.attempts, r.items]),
+    [[fullName(one), 1n, 1], [fullName(third), 1n, 0]])
+})
+
+test('a later reset preserves old slots and never gives a new member an anonymous kill', () => {
+  const plan = farm()
+  edit(plan, tick)
+  edit(plan, assign(one, 2))
+  edit(plan, { ...tick, slot: 2 })
+  const saved = structuredClone(plan.saved.log)
+  plan.saved.weekly = lineupWeekly(plan, [one, two], plan.saved.weekly, now + 604800000)
+  assert.deepEqual(plan.saved.log, saved)
+  assert.equal(weeklyTotal(plan, now + 604800000).done, 0)
+  assert.equal(defaults(plan).slot, 1)
+  assert.equal(matchesRecipient(saved!.latest!.entries[0], 1, one), false)
+  assert.equal(matchesRecipient(saved!.latest!.entries[1], 1, one), true)
+  plan.saved.obtained = { character: fullName(one), profile: one, slot: 1, key: 'boss', attempts: 2,
+    alreadyLogged: true, at: now, boss: 'The Lich King', detail: 'Icecrown' }
+  const stats = newRoster()
+  characterFarm(plan).finish(stats)
+  assert.deepEqual(rankCharacters(stats).rows.map(r => [r.name, r.attempts, r.items]),
+    [[fullName(one), 1n, 1], ['Character 1 · Icecrown', 1n, 0]])
 })

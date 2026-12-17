@@ -1,6 +1,7 @@
 import type { LoadedPlan } from './plans'
 import { legacyWeek, type KillWeek } from './history'
 import { measureLuck } from './luck'
+import { matchesRecipient } from './obtained'
 import { normalizeName as normalize, type Profile } from './roster'
 
 type Rolls = { name: string, attempts: bigint, expected: number, profile?: Profile }
@@ -25,7 +26,7 @@ export function characterFarm(plan: LoadedPlan) {
   function person(slot: number, label: string, profile?: Profile) {
     const placeholder = 'Character ' + slot
     let name = label.trim()
-    if (normalize(name) === normalize(placeholder)) {
+    if (normalize(name) === normalize(placeholder) && !saved.weekly?.profiles?.[slot]) {
       name = (slot === win.slot ? win.character : saved.weekly?.names[slot])?.trim() || placeholder
     }
     const unnamed = normalize(name) === normalize(placeholder)
@@ -48,8 +49,7 @@ export function characterFarm(plan: LoadedPlan) {
   function read(week: KillWeek) {
     for (const entry of week.entries) {
       const row = person(entry.slot, entry.character, entry.profile)
-      if (win.alreadyLogged && win.slot === entry.slot && win.key === entry.key
-        && (!win.profile || !entry.profile || normalize(entry.character) === normalize(win.character))) {
+      if (win.alreadyLogged && win.key === entry.key && matchesRecipient(entry, win.slot, win.profile)) {
         // KEEP: hold one matching roll for the confirmed recipient. Earlier
         // attempts stay with their recorded names. See the corrected-winner test.
         if (winningRoll) add(winningRoll.person, 1, winningRoll.rate)

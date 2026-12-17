@@ -262,6 +262,13 @@ function usePlan(saved: SavedPlan, prefix: string) {
   dialog.value?.close()
   notify(prefix + ' “' + saved.name + '”')
 }
+function saveCurrent({ saved, schedule }: LoadedPlan) {
+  if (schedule.characters !== applied.value.characters) {
+    draft.value.characters = String(schedule.characters)
+    applied.value = schedule
+  }
+  usePlan(saved, 'Saved')
+}
 function restorePlan({ saved, schedule, source: boss }: LoadedPlan) {
   lookup?.abort()
   selected.value = saved.item
@@ -573,7 +580,7 @@ async function resolveSources(item: Item, restoring: boolean) {
       <PlanBook v-else-if="modal === 'plans' || modal === 'completed' || modal === 'save'" :key="'plans-' + pickerSession"
         :completed="modal === 'completed'" @obtain="obtain" @stats="show('stats')" @roster="show('roster')"
         :saving="modal === 'save'" :active="active" :current="planSnapshot" :now="now" @busy="planBusy = $event" @track="track" @history="viewHistory"
-        @loaded="restorePlan" @saved="usePlan($event, 'Saved')" @changed="changedPlan" @resume="resumeName = $event"
+        @loaded="restorePlan" @saved="saveCurrent" @changed="changedPlan" @resume="resumeName = $event"
         @cancel="dialog?.close()" />
       <CharacterRoster v-else-if="modal === 'roster'" :key="'roster-' + pickerSession" @busy="planBusy = $event" @cancel="show('plans')" />
       <WeeklyChecklist v-else-if="modal === 'weekly' && tracking" :key="'weekly-' + pickerSession"
