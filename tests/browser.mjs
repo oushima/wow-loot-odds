@@ -5,6 +5,7 @@ import { PNG } from 'pngjs'
 import { verifyCountAlignment } from './alignment.mjs'
 import { verifyPlans, verifyPlanSafety } from './plans.mjs'
 import { verifyBackups } from './backups.mjs'
+import { verifyWeekly } from './weekly.mjs'
 import { preview } from 'vite'
 import checker from 'vnu-jar'
 
@@ -235,7 +236,6 @@ async function verify(browser, width, height) {
       await verifyCountAlignment(p)
       if (width === 1366 && name === 'chromium') {
         await p.screenshot({ path: output + '/' + tag + '-combined.jpg', quality: 92, fullPage: true, animations: 'disabled' })
-        if (server) await p.screenshot({ path: output + '/readme.jpg', quality: 92, fullPage: true, animations: 'disabled' })
       }
       await verifyPlans(p, click, fits, html, width, url)
       await verifyPlanSafety(p, click, width, url)
@@ -597,6 +597,16 @@ try {
     try {
       for (const size of sizes) await verify(browser, ...size)
       backup = await verifyBackups(browser, url, backup)
+      await verifyWeekly(browser, url, async (page, state) => {
+        if (!server || engine !== chromium) return
+        if (state === 'weekly-example') {
+          await page.locator('#choose img').evaluate(image => image.decode())
+          await page.screenshot({ path: output + '/readme.jpg', quality: 92, fullPage: true, animations: 'disabled' })
+        }
+        const file = output + '/' + state + '.html'
+        await writeFile(file, await page.content())
+        snapshots.push(file)
+      })
     } finally {
       await browser.close()
     }

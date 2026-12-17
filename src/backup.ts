@@ -2,6 +2,7 @@ import { editions, groups, type Item } from './catalog'
 import { scheduleParams } from './odds'
 import { decodePlan, nameKey, PlanError, type SavedPlan } from './plans'
 import type { Source } from './sources'
+import { currentWeekly } from './weekly'
 
 const format = 'wow-loot-odds'
 const version = 1
@@ -47,8 +48,10 @@ function portable(value: unknown): SavedPlan | null {
   const plan = decodePlan(record)
   if (!plan || scheduleParams(plan.schedule, plan.source?.key).toString() !== query) return null
   const { id, edition, group, quality, icon } = item
+  const progress = record.weekly && currentWeekly(record.weekly, Date.now())
   return {
     name: name.trim(), query, item: { id, name: item.name, edition, group, quality, icon },
+    weekly: progress && { region: progress.region, week: progress.week, names: progress.names, counts: progress.counts },
     choices: choices.map(({ key, boss, instance, modes, rate, credit, pooled, sample }) =>
       ({ key, boss, instance, modes, rate, credit, pooled, sample })),
   }
@@ -95,7 +98,9 @@ export function parseBackup(text: string): Backup {
 function sameFarm(existing: SavedPlan, incoming: SavedPlan) {
   if (existing?.query !== incoming.query) return false
   const plan = portable(existing)
-  return plan && JSON.stringify({ ...plan, name: incoming.name }) === JSON.stringify(incoming)
+  // An older backup must not undo newer checks or create a copy of the same farm.
+  return plan && JSON.stringify({ ...plan, name: incoming.name, weekly: undefined })
+    === JSON.stringify({ ...incoming, weekly: undefined })
 }
 
 export function mergeBackup(local: Map<string, SavedPlan>, backup: Backup) {

@@ -65,6 +65,20 @@ Use a personal chance of receiving the item. A shared drop that other players ca
 
 Blizzard explains [weekly loot eligibility](https://us.forums.blizzard.com/en/wow/t/raid-bonus-roll-update/2341990), [first-attempt and increasing holiday chances](https://us.forums.blizzard.com/en/wow/t/the-x-45-heartbreaker-chance-to-drop/2055599/78), and [bonus rolls that change the remaining pool](https://us.forums.blizzard.com/en/wow/t/bonus-roll-bug-fix/2296109/). A single constant rate cannot represent those changing odds. [Warcraft Mounts](https://www.warcraftmounts.com/mounts/invincible) describes the 25-player Heroic restriction for Invincible.
 
+## Weekly checklist
+
+Select your WoW region in a saved plan. This browser remembers the choice for new checklists. Each plan can use a different region. The next reset appears in the device’s time zone, so the displayed hour can change with daylight saving time. The schedule uses [Blizzard’s regional raid reset table](https://news.blizzard.com/en-us/article/24320506/world-of-warcraft-forever-raids-now-live), [Blizzard’s EU reset announcement](https://eu.forums.blizzard.com/en/wow/t/weekly-reset-time-changing-to-0500-cet-on-16-november/398498), the [US and Oceanic weekly clock](https://thewowdb.com/today/) and [Blizzard’s China reset notice](https://wow.blizzard.cn/news/24303009/).
+
+| WoW region | Start of the checklist week in UTC |
+| --- | --- |
+| Americas and Oceania | Tuesday 15:00 |
+| Europe | Wednesday 04:00 |
+| Korea, Taiwan and China | Wednesday 23:00, which is Thursday morning locally |
+
+This is a manual weekly checklist. It uses the device clock and never reads character data from the game. Individual encounters can follow different rules, including daily dungeons and [three- or five-day Classic lockouts](https://www.wowhead.com/classic/news/classic-wow-raid-reset-days-and-schedule-294595). Count only eligible kills. The probability chart always covers the entire saved schedule.
+
+The weekly reset clears counts and keeps character names. Changing region moves the next reset and keeps current checks. Plan updates retain matching character slots and boss difficulties. Backups include names and current progress. Older weeks open with zero kills, duplicate imports keep the local checklist, and shared links omit the checklist.
+
 ## Artwork
 
 World of Warcraft and its artwork belong to Blizzard Entertainment. The [Wrath 3.3.5 interface](https://github.com/s0h2x/WoTLK-3.3.5-UI-Source/tree/9b46c3a60af7d81d31ab39d6810cea2a33c49650/Interface) supplies the game logo, quest-log book and parchment, dragon and gryphon ornaments, dialog borders and controls. The stone tile comes from the [Classic UI](https://github.com/Gethe/wow-ui-textures/tree/classic/FrameGeneral). The background is a still of the [Dark Portal login scene](https://steamcommunity.com/sharedfiles/filedetails/?id=1723782545). This fan calculator is unaffiliated with Blizzard.

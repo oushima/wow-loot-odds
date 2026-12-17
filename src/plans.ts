@@ -2,14 +2,15 @@ import { openDB, type DBSchema, type IDBPDatabase } from 'idb'
 import { editions, itemKey, type Item } from './catalog'
 import { scheduleFromLink, type Schedule } from './odds'
 import { matchSources, type Source } from './sources'
+import { applyWeekly, isRegion, reconcileWeekly, validWeekly, type Region, type Weekly, type WeeklyEdit } from './weekly'
 
 export type Snapshot = { item: Item, choices: Source[], query: string }
-export type SavedPlan = Snapshot & { name: string }
+export type SavedPlan = Snapshot & { name: string, weekly?: Weekly }
 export type LoadedPlan = { saved: SavedPlan, schedule: Schedule, source?: Source }
 
 interface PlanDatabase extends DBSchema {
   plans: { key: string, value: SavedPlan }
-  preferences: { key: 'last', value: string }
+  preferences: { key: 'last' | 'region', value: string }
 }
 
 const databaseName = 'wow-loot-odds'
@@ -48,7 +49,8 @@ export function decodePlan(saved?: SavedPlan): LoadedPlan | null {
   const source = choices.find(row => row.key === key)
   if (key && !source) return null
   if ('kills' in schedule && !matchSources(choices, schedule.kills.map(row => row.key), item.edition)) return null
-  return { saved, schedule, source }
+  const plan = { saved, schedule, source }
+  return saved.weekly !== undefined && !validWeekly(saved.weekly, plan) ? null : plan
 }
 
 let connection: Promise<IDBPDatabase<PlanDatabase>> | undefined
@@ -96,6 +98,41 @@ export async function savedPlans(after?: string) {
 
 export class PlanError extends Error {}
 
+const stalePlan = 'This plan changed in another tab. Reopen My plans to get the latest version.'
+
+export async function readChecklist(name: string) {
+  const tx = (await database()).transaction(['plans', 'preferences'])
+  const [record, preferred] = await Promise.all([
+    tx.objectStore('plans').get(nameKey(name)), tx.objectStore('preferences').get('region'),
+  ])
+  const plan = decodePlan(record)
+  if (!plan) throw new PlanError(stalePlan)
+  return { plan, region: plan.saved.weekly?.region ?? (isRegion(preferred) ? preferred : undefined) }
+}
+
+export async function editChecklist(previous: SavedPlan, region: Region, edit: WeeklyEdit) {
+  const tx = (await database()).transaction(['plans', 'preferences'], 'readwrite')
+  const store = tx.objectStore('plans')
+  const key = nameKey(previous.name)
+  try {
+    // Apply just this edit to the latest copy. Two tabs may check different
+    // bosses without having seen each other's changes.
+    const plan = decodePlan(await store.get(key))
+    if (!plan || plan.saved.name !== previous.name || plan.saved.query !== previous.query) throw new PlanError(stalePlan)
+    const weekly = applyWeekly(plan, region, edit, Date.now())
+    if (!weekly) throw new PlanError('The checklist changed or a new week started. Check the latest counts and try again.')
+    plan.saved.weekly = weekly
+    await store.put(plan.saved, key)
+    if (edit.kind === 'region') await tx.objectStore('preferences').put(weekly.region, 'region')
+    await tx.done
+    return plan
+  } catch (error) {
+    try { tx.abort() } catch { /* The browser may already have aborted the transaction. */ }
+    await tx.done.catch(() => {})
+    throw error
+  }
+}
+
 // Keep each plan change and the resume pointer in the same transaction. Check
 // the previous version before replacing or deleting a plan from another tab.
 async function change(action: 'save' | 'open' | 'rename' | 'delete', previous?: SavedPlan, next?: SavedPlan) {
@@ -106,10 +143,15 @@ async function change(action: 'save' | 'open' | 'rename' | 'delete', previous?: 
   const before = previous && nameKey(previous.name)
   const after = next && nameKey(next.name)
   try {
-    if (before) {
-      const current = await plans.get(before)
-      if (!current || current.query !== previous?.query || current.name !== previous.name) {
-        throw new PlanError('This plan changed in another tab. Reopen My plans to get the latest version.')
+    const current = before ? await plans.get(before) : undefined
+    if (previous && (!current || current.query !== previous.query || current.name !== previous.name)) {
+      throw new PlanError(stalePlan)
+    }
+    if (current?.weekly && next) {
+      const updated = decodePlan(next)
+      if (!updated) throw new PlanError(stalePlan)
+      if (updated.schedule.item === new URLSearchParams(current.query).get('item')) {
+        next.weekly = reconcileWeekly(current.weekly, updated, Date.now())
       }
     }
     if (after && after !== before && await plans.getKey(after) !== undefined) {
@@ -122,6 +164,7 @@ async function change(action: 'save' | 'open' | 'rename' | 'delete', previous?: 
     if (after && (action === 'save' || last === before)) await preferences.put(after, 'last')
     if (action === 'delete' && before === last) await preferences.delete('last')
     await tx.done
+    return current
   } catch (error) {
     try { tx.abort() } catch { /* The browser may already have aborted the transaction. */ }
     await tx.done.catch(() => {})
@@ -143,7 +186,11 @@ export async function renamePlan(previous: SavedPlan, name: string) {
   return saved
 }
 
-export const openPlan = (plan: SavedPlan) => change('open', plan)
+export async function openPlan(plan: SavedPlan) {
+  const latest = decodePlan(await change('open', plan))
+  if (!latest) throw new PlanError(stalePlan)
+  return latest
+}
 export const deletePlan = (plan: SavedPlan) => change('delete', plan)
 export async function forgetLast(name: string) {
   const db = await database()

@@ -1,7 +1,9 @@
 <script setup lang="ts" vapor>
-import { computed, nextTick, ref, shallowRef, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, ref, shallowRef, watch } from 'vue'
 import PlanBook from './PlanBook.vue'
-import { forgetLast, type LoadedPlan, type SavedPlan, type Snapshot } from './plans'
+import WeeklyChecklist from './WeeklyChecklist.vue'
+import { decodePlan, forgetLast, type LoadedPlan, type SavedPlan, type Snapshot } from './plans'
+import { nextReset, weeklyTotal } from './weekly'
 import BaseIcon from './BaseIcon.vue'
 import ItemPicker from './ItemPicker.vue'
 import { editions, fallbackIcon, groups, imageUrl, itemKey, itemLink, lookupTooltip, preset, type Edition, type Item } from './catalog'
@@ -158,12 +160,68 @@ function calculate() {
 }
 
 const dialog = ref<HTMLDialogElement>()
-const modal = ref<'items' | 'guide' | 'share' | 'sources' | 'plans' | 'save'>('guide')
+const modal = ref<'items' | 'guide' | 'share' | 'sources' | 'plans' | 'save' | 'weekly'>('guide')
 const titles = { sources: 'Choose drop sources', items: 'Choose an item', guide: 'How it works',
-  share: 'Share your plan', plans: 'My plans', save: 'Save plan' }
+  share: 'Share your plan', plans: 'My plans', save: 'Save plan', weekly: 'Weekly checklist' }
 const planBusy = ref(false)
+// KEEP: blurring a character name starts a write before the close click.
+// Queue that click instead of disabling it. See the one-click close in verifyWeekly.
+let afterEdit: 'close' | 'back' | undefined
+function leave(destination: 'close' | 'back') {
+  if (modal.value === 'weekly') {
+    if (document.activeElement instanceof HTMLInputElement) document.activeElement.blur()
+    if (planBusy.value) {
+      afterEdit = destination
+      return
+    }
+  }
+  if (planBusy.value) return
+  if (destination === 'back') show('plans')
+  else dialog.value?.close()
+}
+function checklistBusy(value: boolean, failed = false) {
+  planBusy.value = value
+  if (value || !afterEdit) return
+  const destination = afterEdit
+  afterEdit = undefined
+  if (!failed) leave(destination)
+}
 const canSave = computed(() => !pending.value && !loadingItem.value && rateState.value !== 'looking')
 const planSnapshot = shallowRef<Snapshot>()
+const tracking = shallowRef<SavedPlan>()
+const now = ref(Date.now())
+let resetTimer: ReturnType<typeof setTimeout>
+function checkWeek() {
+  clearTimeout(resetTimer)
+  now.value = Date.now()
+  // There are three distinct reset instants each week. A suspended tab may
+  // miss its timer, so check the clock again on return.
+  const reset = Math.min(nextReset('us', now.value), nextReset('eu', now.value), nextReset('kr', now.value))
+  resetTimer = setTimeout(checkWeek, reset - now.value)
+}
+checkWeek()
+window.addEventListener('focus', checkWeek)
+window.addEventListener('pageshow', checkWeek)
+document.addEventListener('visibilitychange', checkWeek)
+onBeforeUnmount(() => {
+  clearTimeout(resetTimer)
+  window.removeEventListener('focus', checkWeek)
+  window.removeEventListener('pageshow', checkWeek)
+  document.removeEventListener('visibilitychange', checkWeek)
+})
+const activeProgress = computed(() => {
+  if (!active.value || !canSave.value
+    || active.value.query !== scheduleParams(applied.value, source.value?.key).toString()) return null
+  const plan = decodePlan(active.value)
+  return plan && weeklyTotal(plan, now.value)
+})
+function track(plan: SavedPlan) {
+  tracking.value = plan
+  show('weekly')
+}
+function tracked(plan: SavedPlan) {
+  if (active.value?.name === plan.name && active.value.query === plan.query) active.value = plan
+}
 function usePlan(saved: SavedPlan, prefix: string) {
   active.value = saved
   resumeName = saved.name
@@ -205,11 +263,16 @@ async function show(view: typeof modal.value) {
       query: scheduleParams(applied.value, source.value?.key).toString(),
     } : undefined
   }
-  if (view === 'items' || view === 'sources' || view === 'plans' || view === 'save') pickerSession.value++
+  if (view === 'weekly' || view === 'plans') checkWeek()
+  if (view === 'items' || view === 'sources' || view === 'plans' || view === 'save' || view === 'weekly') pickerSession.value++
   modal.value = view
   copyStatus.value = ''
   await nextTick()
-  dialog.value?.showModal()
+  if (!dialog.value?.open) dialog.value?.showModal()
+  else {
+    dialog.value.querySelector('.dialog-body')?.scrollTo(0, 0)
+    dialog.value.querySelector<HTMLButtonElement>('.close')?.focus({ preventScroll: true })
+  }
 }
 async function copy() {
   try {
@@ -390,6 +453,12 @@ async function resolveSources(item: Item, restoring: boolean) {
           </QuantityField>
           <QuantityField id="weeks" label="Weeks to farm" v-model="draft.weeks" />
         </div>
+        <div v-if="active && activeProgress" class="weekly-shortcut">
+          <button type="button" class="track-plan" aria-haspopup="dialog" @click="track(active)">
+            <BaseIcon name="checklist" />Weekly checklist
+            <span>{{ activeProgress.done }} / {{ activeProgress.total }}</span><BaseIcon name="right" />
+          </button>
+        </div>
         <div class="actions">
           <div class="plan-bar flex items-center justify-between">
             <label class="toggle flex items-center">
@@ -455,17 +524,19 @@ async function resolveSources(item: Item, restoring: boolean) {
 
   <div role="status" class="plan-notice" v-if="notice">{{ notice }}</div>
   <dialog ref="dialog" class="frame" :class="{ library: modal === 'items', 'source-dialog': modal === 'sources' }" aria-labelledby="dialog-title"
-    @cancel="planBusy && $event.preventDefault()" @click.self="!planBusy && dialog?.close()">
+    @cancel.prevent="leave('close')" @click.self="leave('close')">
     <div class="dialog-body">
       <div class="flex items-center justify-between gap-2">
         <h2 id="dialog-title">{{ titles[modal] }}</h2>
-        <button aria-label="Close dialog" class="close" :disabled="planBusy" @click="dialog?.close()"></button>
+        <button aria-label="Close dialog" class="close" :disabled="planBusy && modal !== 'weekly'" @click="leave('close')"></button>
       </div>
       <ItemPicker v-if="modal === 'items'" :key="pickerSession" :selected="selected" @choose="select" />
       <PlanBook v-else-if="modal === 'plans' || modal === 'save'" :key="'plans-' + pickerSession"
-        :saving="modal === 'save'" :active="active" :current="planSnapshot" @busy="planBusy = $event"
+        :saving="modal === 'save'" :active="active" :current="planSnapshot" :now="now" @busy="planBusy = $event" @track="track"
         @loaded="restorePlan" @saved="usePlan($event, 'Saved')" @changed="changedPlan" @resume="resumeName = $event"
         @cancel="dialog?.close()" />
+      <WeeklyChecklist v-else-if="modal === 'weekly' && tracking" :key="'weekly-' + pickerSession"
+        :saved="tracking" :now="now" @busy="checklistBusy" @changed="tracked" @back="leave('back')" />
       <SourcePicker v-else-if="modal === 'sources'" :key="'sources-' + pickerSession" :choices="choices" :item="selected"
         :characters="draft.characters" :single="invalidSources ? undefined : source" :rate="draft.rate" :saved="invalidSources ? [] : kills"
         @cancel="dialog?.close()" @single="chooseSource" @multiple="chooseMultiple" />

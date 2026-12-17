@@ -3,6 +3,7 @@ import { computed, nextTick, onMounted, ref, shallowRef } from 'vue'
 import { editions, fallbackIcon, imageUrl } from './catalog'
 import { units } from './odds'
 import type { TransferResult } from './backup'
+import { weeklyTotal } from './weekly'
 import {
   deletePlan, nameKey, openPlan, PlanError, renamePlan, savedPlans, savePlan, storageError,
   type LoadedPlan, type SavedPlan, type Snapshot,
@@ -13,10 +14,12 @@ const props = defineProps<{
   saving: boolean
   current?: Snapshot
   active?: SavedPlan
+  now: number
 }>()
 const emit = defineEmits<{
   saved: [plan: SavedPlan]
   loaded: [plan: LoadedPlan]
+  track: [plan: SavedPlan]
   changed: [previous: SavedPlan, next?: SavedPlan]
   resume: [name: string]
   cancel: []
@@ -144,9 +147,13 @@ function turnPage(forward: boolean) {
 
 function load(record: LoadedPlan) {
   run(async () => {
-    await openPlan(record.saved)
-    emit('loaded', record)
+    emit('loaded', await openPlan(record.saved))
   })
+}
+
+function progress(record: LoadedPlan) {
+  const { done, total } = weeklyTotal(record, props.now)
+  return done + ' / ' + total
 }
 
 function submit() {
@@ -211,6 +218,10 @@ onMounted(() => {
               <span v-if="'kills' in record.schedule" class="muted block">{{ units(record.schedule.kills.length, 'source') }}</span>
               <span v-else-if="record.source" class="muted block">{{ record.source.boss }}</span>
             </span>
+          </button>
+          <button type="button" class="track-plan" :aria-label="'Weekly checklist for ' + record.saved.name"
+            :disabled="busy" @click="emit('track', record.saved)">
+            <BaseIcon name="checklist" />Weekly checklist <span>{{ progress(record) }}</span>
           </button>
           <div class="plan-tools flex">
             <button type="button" :aria-label="'Rename ' + record.saved.name" title="Rename plan"
