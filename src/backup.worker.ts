@@ -1,6 +1,6 @@
 import { makeBackup, mergeBackup, parseBackup, restoreHistory, type TransferResult } from './backup'
 import type { KillWeek } from './history'
-import { database, nameKey, PlanError } from './plans'
+import { completedChanged, database, nameKey, PlanError } from './plans'
 
 // File I/O, JSON and the full collection stay in this short-lived worker.
 // The UI only receives a download Blob or a summary of the merge.
@@ -45,15 +45,18 @@ async function transfer(file: File | null): Promise<TransferResult> {
     // write must leave the entire collection and resume preference unchanged.
     const { additions, duplicates, renamed, resume } = mergeBackup(local, backup)
     const writes: Promise<unknown>[] = []
+    let completedCount = 0
     for (const [key, record] of additions) {
       const { plan, weeks } = restoreHistory(record)
+      if (plan.obtained) completedCount++
       writes.push((plan.obtained ? completed : store).add(plan, key))
       const log = plan.log
       if (log) weeks.forEach((week, i) => writes.push(tx.objectStore('history').add(week, [log.id, i + 1])))
     }
     if (resume) writes.push(prefs.put(nameKey(resume), 'last'))
     await Promise.all([...writes, tx.done])
-    const onlyCompleted = additions.size ? [...additions.values()].every(row => !!row.obtained) : undefined
+    if (completedCount) completedChanged()
+    const onlyCompleted = additions.size ? completedCount === additions.size : undefined
     return { added: additions.size, duplicates, renamed, resume, onlyCompleted }
   } catch (error) {
     try { tx.abort() } catch { /* The browser may already have aborted the transaction. */ }

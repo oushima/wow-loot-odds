@@ -8,6 +8,7 @@ import { verifyBackups } from './backups.mjs'
 import { verifyWeekly } from './weekly.mjs'
 import { verifyHistory } from './history.mjs'
 import { verifyObtained } from './obtained.mjs'
+import { verifyStats } from './stats.mjs'
 import { preview } from 'vite'
 import checker from 'vnu-jar'
 
@@ -604,11 +605,14 @@ try {
       historyBackup = await verifyHistory(browser, url, historyBackup)
       completedBackup = await verifyObtained(browser, url, completedBackup, async (page, state) => {
         if (!server || engine !== chromium) return
-        if (state === 'completed-history') {
-          await page.locator('.weekly-heading img').evaluate(image => image.decode())
-          await page.screenshot({ path: output + '/readme.jpg', quality: 92, animations: 'disabled' })
-        }
         const file = output + '/' + state + '.html'
+        await writeFile(file, await page.content())
+        snapshots.push(file)
+      })
+      await verifyStats(browser, url, async (page, width) => {
+        if (!server || engine !== chromium || width !== 1366) return
+        await page.screenshot({ path: output + '/readme.jpg', quality: 92, animations: 'disabled' })
+        const file = output + '/farming-stats.html'
         await writeFile(file, await page.content())
         snapshots.push(file)
       })

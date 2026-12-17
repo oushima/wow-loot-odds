@@ -3,6 +3,7 @@ import { computed, nextTick, onBeforeUnmount, ref, shallowRef, watch } from 'vue
 import PlanBook from './PlanBook.vue'
 import WeeklyChecklist from './WeeklyChecklist.vue'
 import KillHistory from './KillHistory.vue'
+import FarmingStats from './FarmingStats.vue'
 import ObtainItem from './ObtainItem.vue'
 import HistoryLink from './HistoryLink.vue'
 import WeeklyProgress from './WeeklyProgress.vue'
@@ -164,10 +165,11 @@ function calculate() {
 }
 
 const dialog = ref<HTMLDialogElement>()
-const modal = ref<'items' | 'guide' | 'share' | 'sources' | 'plans' | 'save' | 'weekly' | 'history' | 'obtain' | 'completed'>('guide')
+const modal = ref<'items' | 'guide' | 'share' | 'sources' | 'plans' | 'save' | 'weekly' | 'history' | 'obtain' | 'completed' | 'stats'>('guide')
+const fromStats = ref(false)
 const titles = { sources: 'Choose drop sources', items: 'Choose an item', guide: 'How it works',
   share: 'Share your plan', plans: 'My plans', completed: 'My plans', save: 'Save plan', weekly: 'Weekly checklist',
-  history: 'Kill history', obtain: 'Mark as obtained' }
+  history: 'Kill history', obtain: 'Mark as obtained', stats: 'Farming stats' }
 const planBusy = ref(false)
 // KEEP: blurring a character name starts a write before the close click.
 // Queue that click instead of disabling it. See the one-click close in verifyWeekly.
@@ -295,6 +297,7 @@ async function show(view: typeof modal.value) {
   }
   if (view === 'weekly' || view === 'plans' || view === 'history' || view === 'completed') checkWeek()
   pickerSession.value++
+  fromStats.value = view === 'history' && modal.value === 'stats' && !!dialog.value?.open
   modal.value = view
   copyStatus.value = ''
   await nextTick()
@@ -567,7 +570,7 @@ async function resolveSources(item: Item, restoring: boolean) {
       </div>
       <ItemPicker v-if="modal === 'items'" :key="pickerSession" :selected="selected" @choose="select" />
       <PlanBook v-else-if="modal === 'plans' || modal === 'completed' || modal === 'save'" :key="'plans-' + pickerSession"
-        :completed="modal === 'completed'" @obtain="obtain"
+        :completed="modal === 'completed'" @obtain="obtain" @stats="show('stats')"
         :saving="modal === 'save'" :active="active" :current="planSnapshot" :now="now" @busy="planBusy = $event" @track="track" @history="viewHistory"
         @loaded="restorePlan" @saved="usePlan($event, 'Saved')" @changed="changedPlan" @resume="resumeName = $event"
         @cancel="dialog?.close()" />
@@ -577,8 +580,10 @@ async function resolveSources(item: Item, restoring: boolean) {
            tab logs a kill. See verifyFreshDrop in tests/obtained.mjs. -->
       <ObtainItem v-else-if="modal === 'obtain' && tracking" :key="'drop-' + pickerSession" :saved="tracking" @busy="planBusy = $event"
         @completed="completed" @cancel="cancelDrop" />
+      <FarmingStats v-else-if="modal === 'stats'" :key="'stats-' + pickerSession" @history="viewHistory" @back="show('completed')" />
       <KillHistory v-else-if="modal === 'history' && tracking" :key="'history-' + pickerSession" :name="tracking.name" :now="now"
-        @changed="tracked" @checklist="show('weekly')" @back="show(tracking.obtained ? 'completed' : 'plans')" />
+        :from-stats="fromStats" @changed="tracked" @checklist="show('weekly')"
+        @back="show(fromStats ? 'stats' : tracking.obtained ? 'completed' : 'plans')" />
       <SourcePicker v-else-if="modal === 'sources'" :key="'sources-' + pickerSession" :choices="choices" :item="selected"
         :characters="draft.characters" :single="invalidSources ? undefined : source" :rate="draft.rate" :saved="invalidSources ? [] : kills"
         @cancel="dialog?.close()" @single="chooseSource" @multiple="chooseMultiple" />

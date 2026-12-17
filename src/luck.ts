@@ -24,14 +24,19 @@ export function expectedAttempts(schedule: Schedule) {
   return logMiss === 0 ? Infinity : reached / -Math.expm1(logMiss)
 }
 
-export function compareLuck({ saved, schedule }: LoadedPlan) {
+export type Luck = {
+  actual: number
+  mean: number
+  tone: 'lucky' | 'unlucky' | 'even' | 'invalid'
+  warning?: string
+}
+
+export function measureLuck({ saved, schedule }: LoadedPlan): Luck | null {
   const drop = saved.obtained
   if (!drop) return null
   const actual = drop.attempts
   const mean = expectedAttempts(schedule)
-  const expected = Number.isFinite(mean) ? means.format(mean) : '—'
-  const result = { actual: count(actual), expected }
-  const check = (reason: string) => ({ ...result, tone: 'invalid', label: 'Check rates', difference: reason })
+  const check = (warning: string): Luck => ({ actual, mean, tone: 'invalid', warning })
 
   if (!Number.isFinite(mean)) return check('All saved rates are 0%.')
   if ('kills' in schedule && schedule.kills.some(row => row.key === drop.key && row.rate === 0)) {
@@ -47,16 +52,26 @@ export function compareLuck({ saved, schedule }: LoadedPlan) {
     first += row.runs
   }
 
-  if (result.actual === expected) {
-    return { ...result, tone: 'even', label: 'As expected', difference: '' }
-  }
-  const lucky = actual < mean
+  const even = Math.abs(actual - mean) < 0.01 && count(actual) === means.format(mean)
+  return { actual, mean, tone: even ? 'even' : actual < mean ? 'lucky' : 'unlucky' }
+}
+
+export function describeLuck({ actual, mean, tone, warning }: Luck) {
+  const expected = Number.isFinite(mean) ? means.format(mean) : '—'
+  const result = { actual: count(actual), expected, tone }
+  if (tone === 'invalid') return { ...result, label: 'Check rates', difference: warning }
+  if (tone === 'even') return { ...result, label: 'As expected', difference: '' }
+  const lucky = tone === 'lucky'
   const difference = Math.abs(actual - mean) / mean * 100
   const percent = difference < 0.1 ? '<0.1' : lucky && difference > 99.9 ? '>99.9' : percentages.format(difference)
   return {
     ...result,
-    tone: lucky ? 'lucky' : 'unlucky',
     label: lucky ? 'Lucky' : 'Unlucky',
     difference: percent + (lucky ? '% fewer attempts' : '% more attempts'),
   }
+}
+
+export function compareLuck(plan: LoadedPlan) {
+  const luck = measureLuck(plan)
+  return luck && describeLuck(luck)
 }

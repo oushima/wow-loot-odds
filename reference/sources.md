@@ -109,6 +109,14 @@ For several rates, repeat one character’s saved route in order until the item 
 
 The Blackwing Lair example assumes Firemaw, Ebonroc and Flamegor in that order. The mean is (1 + 0.8931 + 0.8931 × 0.8722) / (1 − 0.8931 × 0.8722 × 0.8761) ≈ **8.41 attempts**. Tap the comparison in Kill history to see the order. The saved plan is a benchmark. Earlier rates or a different kill order could give a different average. The separate cumulative chance uses the recorded rolls and their historical rates.
 
+## Farming stats
+
+Open **My plans → Stats**. Each completed plan counts as one item, even if another plan earned the same item. Total attempts use the final counts you entered, including the winning kill. Divide the total by the number of items obtained for the average. Active and reopened plans are excluded.
+
+The [luck comparison](#luck) ranks drops by actual attempts divided by expected attempts, before rounding the displayed percentages. The lowest ratio among lucky drops wins the luckiest spot. The highest ratio among unlucky drops wins the unluckiest spot. The arrows cycle through tied drops. Select a drop to open its history.
+
+Drops rated **As expected** or **Check rates** still contribute to totals and averages. Neither can take a luck ranking. The overview reads completed plans in this browser, including imported plans on every page.
+
 ## Artwork
 
 World of Warcraft and its artwork belong to Blizzard Entertainment. The [Wrath 3.3.5 interface](https://github.com/s0h2x/WoTLK-3.3.5-UI-Source/tree/9b46c3a60af7d81d31ab39d6810cea2a33c49650/Interface) supplies the game logo, quest-log book and parchment, dragon and gryphon ornaments, dialog borders and controls. The stone tile comes from the [Classic UI](https://github.com/Gethe/wow-ui-textures/tree/classic/FrameGeneral). The background is a still of the [Dark Portal login scene](https://steamcommunity.com/sharedfiles/filedetails/?id=1723782545). This fan calculator is unaffiliated with Blizzard.

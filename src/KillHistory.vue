@@ -9,7 +9,7 @@ import { count, units, weeklyPercent } from './odds'
 import { PlanError, readHistory, storageError, type SavedPlan } from './plans'
 import { weekStart } from './weekly'
 
-const props = defineProps<{ name: string, now: number }>()
+const props = defineProps<{ name: string, now: number, fromStats: boolean }>()
 const emit = defineEmits<{ changed: [plan: SavedPlan], checklist: [], back: [] }>()
 const data = shallowRef<Awaited<ReturnType<typeof readHistory>>>()
 const loading = ref(false)
@@ -99,8 +99,8 @@ onMounted(() => load(0))
     <p v-if="error" role="alert" class="error">{{ error }}</p>
     <div class="week-foot flex items-center justify-between gap-2">
       <button v-if="!drop" type="button" class="game-button" @click="emit('checklist')">Weekly checklist</button>
-      <button type="button" class="game-button" :aria-label="drop ? 'Back to Completed' : 'Back to My plans'"
-        @click="emit('back')">{{ drop ? 'Completed plans' : 'My plans' }}</button>
+      <button type="button" class="game-button" :aria-label="fromStats ? 'Back to farming stats' : drop ? 'Back to Completed' : 'Back to My plans'"
+        @click="emit('back')">{{ fromStats ? 'Farming stats' : drop ? 'Completed plans' : 'My plans' }}</button>
     </div>
   </div>
 </template>

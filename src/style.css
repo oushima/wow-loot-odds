@@ -449,7 +449,7 @@ input::placeholder { color: #bfb9ad; }
 .plan-tools button:hover { background-color: #64431f8a; }
 .plan-tools svg { width: 18px; }
 .plan-sections {
-  display: grid; grid-template-columns: repeat(2, minmax(0, 1fr));
+  display: grid; grid-template-columns: 1fr 1.4fr 1fr;
   background: #070604b0; border: 2px ridge #685740;
 }
 .plan-sections button, .drop-actions button {
@@ -461,6 +461,31 @@ input::placeholder { color: #bfb9ad; }
 }
 .plan-sections button:hover, .drop-actions button:hover { background-color: #64431f75; color: var(--gold); }
 .plan-sections svg, .drop-actions svg { width: 16px; }
+.farming-stats {
+  display: grid; gap: 14px; font-variant-numeric: tabular-nums; overflow-wrap: anywhere;
+  text-shadow: 1px 1px 2px var(--black);
+}
+.farming-stats > * { min-width: 0; }
+.farming-stats .lifetime.stat-totals {
+  background: #0c0804d9; border: 2px ridge #8e7853;
+}
+.stat-counts { display: flex; justify-content: space-around; gap: 6px; color: var(--gold); font-weight: 600; }
+.stat-counts .lucky, .stat-drop.lucky .luck-label { color: #b6ec85; }
+.stat-counts .unlucky, .stat-drop.unlucky .luck-label { color: #ff9985; }
+.stat-drop h3 { font-size: 19px; color: var(--gold); }
+.stat-drop .paging { margin: 0; font-size: 14px; }
+.stat-link {
+  display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center;
+  margin: 7px auto 0; width: calc(100% - 6px); text-align: left; padding: 13px;
+  font-size: 15px; line-height: 1.25; animation: reveal .15s ease-out;
+}
+.stat-link svg { width: 17px; color: var(--gold); }
+.stat-rate > span { display: inline-block; max-width: 100%; }
+.stat-link small { color: var(--gold); font-size: 14px; }
+.stat-link .muted { margin: 3px 0; }
+.stat-link .luck-label { margin-top: 2px; }
+.stat-drop p { margin-top: 7px; padding: 10px 12px; background: #070604b0; }
+.farming-stats .muted { font-size: 15px; }
 .winner { color: #b6ec85; font-size: 15px; margin-top: 5px; }
 .drop-actions { display: flex; border-top: 1px solid #82776233; }
 .drop-actions button { padding: 3px 10px; font-size: 15px; color: var(--gold); }
@@ -692,6 +717,12 @@ body:has(#app[data-starting], main.restoring)::before,
   .plan-bar { margin: -5px 0 4px -4px; }
 }
 @media (max-width: 550px) {
+  .farming-stats { gap: 11px; }
+  .stat-drop h3 { font-size: 16px; }
+  .stat-link { padding: 11px 8px; gap: 8px; }
+  .stat-link svg { width: 14px; }
+  .stat-counts, .farming-stats .muted { font-size: 14px; }
+  .plan-sections button { font-size: 15px; gap: 4px; }
   .drop-form { gap: 12px; }
   .drop-buttons .game-button { font-size: 15px; padding-inline: 5px; }
   .drop-actions button { padding-inline: 6px; }
@@ -776,6 +807,14 @@ body:has(#app[data-starting], main.restoring)::before,
   .search-status { font-size: 13px; }
 }
 @media (max-width: 380px) {
+  .farming-stats { gap: 7px; }
+  .farming-stats .stat-totals { padding-block: 6px; }
+  .stat-link { margin-top: 5px; gap: 6px; font-size: 14px; padding: 8px; }
+  .stat-link .item-icon { width: 36px; height: 36px; }
+  .stat-link .muted, .stat-link small, .stat-rate { font-size: 13px; }
+  .stat-link .muted { margin: 0; }
+  .stat-counts { font-size: 13px; }
+  .stat-drop .paging { font-size: 13px; }
   .backups .game-button { font-size: 15px; gap: 4px; padding-inline: 0; }
   .backups svg { width: 15px; }
   .action-row { gap: 2px; }

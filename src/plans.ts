@@ -18,6 +18,18 @@ interface PlanDatabase extends DBSchema {
 }
 
 const databaseName = 'wow-loot-odds'
+export function statsUpdates() {
+  try { return new BroadcastChannel(databaseName + '-completed') }
+  catch { return undefined }
+}
+
+// An open overview in another tab only needs to refresh after a committed
+// change. Older browsers without channels still read fresh data on open.
+export function completedChanged() {
+  const channel = statsUpdates()
+  channel?.postMessage(null)
+  channel?.close()
+}
 export const nameKey = (name: string) => name.trim().normalize('NFC').toLowerCase()
 export const storageError = 'This browser could not store plans. Check site storage settings or keep a share link instead.'
 
@@ -222,6 +234,7 @@ async function change(action: 'save' | 'open' | 'rename' | 'delete', previous?: 
     if (!completed && after && (action === 'save' || last === before)) await preferences.put(after, 'last')
     if (action === 'delete' && before === last) await preferences.delete('last')
     await tx.done
+    if (completed) completedChanged()
     return current
   } catch (error) {
     try { tx.abort() } catch { /* The browser may already have aborted the transaction. */ }
@@ -279,6 +292,7 @@ export async function setObtained(previous: SavedPlan, outcome?: Obtained) {
     const preferences = tx.objectStore('preferences')
     if (outcome && await preferences.get('last') === key) await preferences.delete('last')
     await tx.done
+    completedChanged()
     return plan.saved
   } catch (error) {
     try { tx.abort() } catch { /* The browser may already have aborted the transaction. */ }

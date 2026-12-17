@@ -26,6 +26,7 @@ const emit = defineEmits<{
   loaded: [plan: LoadedPlan]
   track: [plan: SavedPlan]
   history: [plan: SavedPlan]
+  stats: []
   obtain: [plan: SavedPlan]
   changed: [previous: SavedPlan, next?: SavedPlan]
   resume: [name: string]
@@ -222,6 +223,9 @@ onMounted(() => {
         <button type="button" :aria-pressed="!completed" :disabled="busy" @click="section(false)">Active</button>
         <button type="button" :aria-pressed="completed" :disabled="busy" @click="section(true)">
           <BaseIcon name="trophy" />Completed
+        </button>
+        <button type="button" aria-label="Farming stats" :disabled="busy" @click="emit('stats')">
+          <BaseIcon name="chart" />Stats
         </button>
       </div>
       <p v-if="loading" role="status">Loading plans</p>
