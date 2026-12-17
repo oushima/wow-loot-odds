@@ -7,7 +7,7 @@ import { count, units } from './odds'
 import { editChecklist, PlanError, readChecklist, storageError, type LoadedPlan, type SavedPlan } from './plans'
 import { sourceLabel } from './sources'
 import {
-  currentWeekly, isRegion, nextReset, regions, weeklyRows, weeklyTotal, weekStart,
+  currentWeekly, isRegion, nextReset, regions, remainingOdds, weeklyRows, weeklyTotal, weekStart,
   type Region, type WeeklyEdit,
 } from './weekly'
 
@@ -26,7 +26,6 @@ const progress = computed(() => {
   return saved && currentWeekly(saved, props.now)
 })
 const summary = computed(() => plan.value && weeklyTotal(plan.value, props.now))
-const perCharacter = computed(() => rows.value.reduce((sum, row) => sum + row.runs, 0))
 const size = computed(() => Math.max(1, Math.min(6, Math.floor(12 / rows.value.length))))
 const pages = computed(() => Math.ceil((plan.value?.schedule.characters ?? 0) / size.value))
 const characters = computed(() => {
@@ -42,7 +41,7 @@ const characters = computed(() => {
       const detail = row.source ? sourceLabel(row.source) : plan.value?.saved.item.name
       return { ...row, completed, boss, detail, label: boss + ' for ' + label + ', ' + detail }
     })
-    return { slot, name, label, bosses, done: bosses.reduce((sum, row) => sum + row.completed, 0) }
+    return { slot, name, label, bosses, ...remainingOdds(bosses) }
   })
 })
 const reset = computed(() => region.value && nextReset(region.value, props.now))
@@ -113,12 +112,18 @@ onMounted(async () => {
           <h3>{{ plan.saved.name }}</h3>
           <span class="muted" v-if="plan.saved.item.name !== plan.saved.name">{{ plan.saved.item.name }}</span>
         </div>
-        <div class="weekly-tally" role="status" :class="{ complete: summary.done === summary.total }">
+        <div class="weekly-tally" :class="{ complete: summary.done === summary.total }">
           <strong>{{ count(summary.done) }} / {{ count(summary.total) }}</strong>
           <small>{{ summary.done === summary.total ? 'Complete' : 'This week' }}</small>
         </div>
       </div>
       <div class="week-meter" aria-hidden="true"><div :style="{ transform: 'scaleX(' + summary.done / summary.total + ')' }"></div></div>
+      <div class="remaining-odds" role="status" aria-atomic="true">
+        <div>Remaining chance this week
+          <small>{{ summary.done === summary.total ? 'No planned kills left' : units(summary.total - summary.done, 'kill') + ' left' }}</small>
+        </div>
+        <strong>{{ summary.chance }}</strong>
+      </div>
       <div class="week-options">
         <div>
           <span class="field-label block">WoW region</span>
@@ -140,7 +145,10 @@ onMounted(async () => {
                 @change="rename(character.slot, $event)" @keydown.enter.prevent="($event.target as HTMLInputElement).blur()">
               <BaseIcon name="edit" />
             </label>
-            <span :class="{ complete: character.done === perCharacter }">{{ character.done }} / {{ perCharacter }}</span>
+            <div class="character-tally" :class="{ complete: character.done === character.total }">
+              <span>{{ character.done }} / {{ character.total }}</span>
+              <small><span class="personal-chance">{{ character.chance }}</span> chance<span class="sr-only">&nbsp;from the remaining kills for {{ character.label }}</span></small>
+            </div>
           </div>
           <div v-for="row in character.bosses" :key="row.key" class="boss-row" :class="{ cleared: row.completed === row.runs }">
             <label class="toggle flex items-center min-w-0">

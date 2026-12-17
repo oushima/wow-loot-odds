@@ -2,6 +2,7 @@
 import { computed, nextTick, onBeforeUnmount, ref, shallowRef, watch } from 'vue'
 import PlanBook from './PlanBook.vue'
 import WeeklyChecklist from './WeeklyChecklist.vue'
+import WeeklyProgress from './WeeklyProgress.vue'
 import { decodePlan, forgetLast, type LoadedPlan, type SavedPlan, type Snapshot } from './plans'
 import { nextReset, weeklyTotal } from './weekly'
 import BaseIcon from './BaseIcon.vue'
@@ -455,8 +456,7 @@ async function resolveSources(item: Item, restoring: boolean) {
         </div>
         <div v-if="active && activeProgress" class="weekly-shortcut">
           <button type="button" class="track-plan" aria-haspopup="dialog" @click="track(active)">
-            <BaseIcon name="checklist" />Weekly checklist
-            <span>{{ activeProgress.done }} / {{ activeProgress.total }}</span><BaseIcon name="right" />
+            <WeeklyProgress :summary="activeProgress" /><BaseIcon name="right" />
           </button>
         </div>
         <div class="actions">
@@ -545,6 +545,8 @@ async function resolveSources(item: Item, restoring: boolean) {
         <p>Set the number of characters you farm on each week. Enter weekly runs for one character, counting only kills that can award you the item. Five characters with one eligible run each give five chances. Check the difficulty and your <a href="https://us.forums.blizzard.com/en/wow/t/raid-bonus-roll-update/2341990">loot lockouts</a>.</p>
         <p v-if="source"><b>{{ source.boss }}</b> in {{ sourceLabel(source) }}.</p>
         <p v-if="known">Each character gets one eligible kill {{ selected.id === '32768' ? 'per day' : 'per week' }}.</p>
+        <h3>What is my remaining chance this week?</h3>
+        <p>Tick off kills in a saved plan’s weekly checklist. The remaining chance covers at least one drop from the kills left before reset. Each character has a separate chance. The combined chance includes every character, even on other pages. Past misses leave the next kill’s rate unchanged. The chart still shows the full plan.</p>
         <h3>How do I combine bosses?</h3>
         <p>Choose your sources and tick every boss you kill each week. Each boss starts at one kill per character per week. Changing the character count scales every boss. For example, two characters killing three bosses once each give six chances. If your characters follow different routes, set characters to one and enter the actual weekly totals for each boss. A single clear can include several bosses. Check <a href="https://www.wowhead.com/guide/legacy-raid-guide-loot-lockouts-raid-skips-lfr-access-legacy-loot-and-transmog-23879">shared raid lockouts</a> before counting more than one difficulty.</p>
         <p>For independent drops, multiply the chances of missing every selected kill and subtract the result from 100%. For example, 10% and 20% give a 28% chance in one week. Mixed-rate milestones use the first full week that reaches the target.</p>

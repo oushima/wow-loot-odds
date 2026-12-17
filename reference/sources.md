@@ -79,6 +79,10 @@ This is a manual weekly checklist. It uses the device clock and never reads char
 
 The weekly reset clears counts and keeps character names. Changing region moves the next reset and keeps current checks. Plan updates retain matching character slots and boss difficulties. Backups include names and current progress. Older weeks open with zero kills, duplicate imports keep the local checklist, and shared links omit the checklist.
 
+**Remaining chance this week** is the probability of at least one drop from the planned kills still available before reset. For each boss and difficulty, subtract completed kills from the planned total across all characters. Raise the miss probability to that remaining count, multiply the results for all sources, then subtract from 1. The checklist uses your saved rates and calculates each character’s chance separately. The combined result includes every page and uses unrounded probabilities.
+
+For example, after killing Firemaw on one character and Ebonroc on another, one Firemaw, one Ebonroc and two Flamegor kills remain. The chance is 1 − (1 − 0.1069) × (1 − 0.1278) × (1 − 0.1239)² = **40.21%**. With no planned kills left, the remaining chance is **0%**.
+
 ## Artwork
 
 World of Warcraft and its artwork belong to Blizzard Entertainment. The [Wrath 3.3.5 interface](https://github.com/s0h2x/WoTLK-3.3.5-UI-Source/tree/9b46c3a60af7d81d31ab39d6810cea2a33c49650/Interface) supplies the game logo, quest-log book and parchment, dragon and gryphon ornaments, dialog borders and controls. The stone tile comes from the [Classic UI](https://github.com/Gethe/wow-ui-textures/tree/classic/FrameGeneral). The background is a still of the [Dark Portal login scene](https://steamcommunity.com/sharedfiles/filedetails/?id=1723782545). This fan calculator is unaffiliated with Blizzard.

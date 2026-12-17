@@ -1,4 +1,5 @@
 import type { LoadedPlan } from './plans'
+import { logMissForRuns, weeklyPercent } from './odds'
 
 export const regions = {
   us: 'Americas & Oceania',
@@ -40,11 +41,13 @@ export type WeeklyEdit =
   | { kind: 'count', slot: number, key: string, value: number, week: number }
   | { kind: 'step', slot: number, key: string, delta: 1 | -1, week: number }
 
-export function weeklyRows({ saved, schedule, source }: LoadedPlan) {
-  if ('kills' in schedule) {
-    return schedule.kills.map(({ key, runs }) => ({ key, runs, source: saved.choices.find(row => row.key === key) }))
-  }
-  return [{ key: source?.key ?? 'manual', runs: schedule.runs, source }]
+function targets({ schedule, source }: LoadedPlan) {
+  return 'kills' in schedule ? schedule.kills
+    : [{ key: source?.key ?? 'manual', runs: schedule.runs, rate: schedule.rate }]
+}
+
+export function weeklyRows(plan: LoadedPlan) {
+  return targets(plan).map(row => ({ ...row, source: plan.saved.choices.find(source => source.key === row.key) }))
 }
 
 export function currentWeekly(progress: Weekly, now: number): Weekly {
@@ -52,13 +55,32 @@ export function currentWeekly(progress: Weekly, now: number): Weekly {
   return start === progress.week ? progress : { ...progress, week: start, counts: {} }
 }
 
+export function remainingOdds(rows: { rate: number, runs: number, completed: number }[]) {
+  let total = 0
+  let done = 0
+  let logMiss = 0
+  for (const { rate, runs, completed } of rows) {
+    total += runs
+    done += completed
+    logMiss += logMissForRuns(rate, runs - completed)
+  }
+  return { done, total, chance: weeklyPercent(logMiss, 1) }
+}
+
 export function weeklyTotal(plan: LoadedPlan, now: number) {
+  // Count every checked slot, including characters on other pages. The plan
+  // supplies the rate, which may be a personal override of the source estimate.
+  const completed = new Map<string, number>()
   const progress = plan.saved.weekly
-  const done = progress && progress.week === weekStart(progress.region, now)
-    ? Object.values(progress.counts).reduce((sum, n) => sum + n, 0) : 0
-  const { schedule } = plan
-  const runs = 'kills' in schedule ? schedule.kills.reduce((sum, row) => sum + row.runs, 0) : schedule.runs
-  return { done, total: runs * schedule.characters }
+  if (progress && progress.week === weekStart(progress.region, now)) {
+    for (const cell in progress.counts) {
+      const key = cell.slice(cell.indexOf(':') + 1)
+      completed.set(key, (completed.get(key) ?? 0) + progress.counts[cell])
+    }
+  }
+  return remainingOdds(targets(plan).map(({ key, runs, rate }) => ({
+    runs: runs * plan.schedule.characters, rate, completed: completed.get(key) ?? 0,
+  })))
 }
 
 function validSlot(slot: string, characters: number) {
@@ -74,7 +96,7 @@ export function validWeekly(progress: Weekly, plan: LoadedPlan) {
   const { characters } = plan.schedule
   if (!Object.entries(names).every(([slot, name]) =>
     validSlot(slot, characters) && typeof name === 'string' && name.trim())) return false
-  const limits = new Map(weeklyRows(plan).map(row => [row.key, row.runs]))
+  const limits = new Map(targets(plan).map(row => [row.key, row.runs]))
   return Object.entries(counts).every(([cell, value]) => {
     const [slot, key, extra] = cell.split(':')
     return extra === undefined && validSlot(slot, characters) && Number.isInteger(value)
@@ -86,7 +108,7 @@ export function validWeekly(progress: Weekly, plan: LoadedPlan) {
 // has its own key, even when both difficulties have the same boss and rate.
 export function reconcileWeekly(previous: Weekly, plan: LoadedPlan, now: number): Weekly {
   const { region, week, names, counts } = currentWeekly(previous, now)
-  const limits = new Map(weeklyRows(plan).map(row => [row.key, row.runs]))
+  const limits = new Map(targets(plan).map(row => [row.key, row.runs]))
   const result: Weekly = { region, week, names: {}, counts: {} }
   for (const [slot, name] of Object.entries(names)) {
     if (validSlot(slot, plan.schedule.characters)) result.names[slot] = name
@@ -113,7 +135,7 @@ export function applyWeekly(plan: LoadedPlan, region: Region, edit: WeeklyEdit, 
     else delete names[edit.slot]
     return { ...progress, names }
   }
-  const row = weeklyRows(plan).find(row => row.key === edit.key)
+  const row = targets(plan).find(row => row.key === edit.key)
   if (progress.week !== edit.week || !row) return null
   const counts = { ...progress.counts }
   const cell = edit.slot + ':' + edit.key

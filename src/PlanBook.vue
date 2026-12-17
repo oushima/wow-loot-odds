@@ -4,6 +4,7 @@ import { editions, fallbackIcon, imageUrl } from './catalog'
 import { units } from './odds'
 import type { TransferResult } from './backup'
 import { weeklyTotal } from './weekly'
+import WeeklyProgress from './WeeklyProgress.vue'
 import {
   deletePlan, nameKey, openPlan, PlanError, renamePlan, savedPlans, savePlan, storageError,
   type LoadedPlan, type SavedPlan, type Snapshot,
@@ -151,11 +152,6 @@ function load(record: LoadedPlan) {
   })
 }
 
-function progress(record: LoadedPlan) {
-  const { done, total } = weeklyTotal(record, props.now)
-  return done + ' / ' + total
-}
-
 function submit() {
   if (editing.value && !title.value.trim()) return
   run(async () => {
@@ -221,7 +217,7 @@ onMounted(() => {
           </button>
           <button type="button" class="track-plan" :aria-label="'Weekly checklist for ' + record.saved.name"
             :disabled="busy" @click="emit('track', record.saved)">
-            <BaseIcon name="checklist" />Weekly checklist <span>{{ progress(record) }}</span>
+            <WeeklyProgress :summary="weeklyTotal(record, now)" />
           </button>
           <div class="plan-tools flex">
             <button type="button" :aria-label="'Rename ' + record.saved.name" title="Rename plan"

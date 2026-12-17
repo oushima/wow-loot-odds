@@ -101,6 +101,12 @@ export function sameSchedule(a: Schedule, b: Schedule) {
   return 'rate' in a && 'rate' in b && a.rate === b.rate && a.runs === b.runs
 }
 
+// KEEP: a completed guaranteed drop contributes zero remaining rolls.
+// Multiplying log(0) by zero gives NaN. See the 100% checklist test.
+export function logMissForRuns(rate: number, runs: number) {
+  return runs === 0 ? 0 : runs * Math.log1p(-rate / 100)
+}
+
 // KEEP: sum the log of each miss probability once per plan. Rounding a combined
 // percentage before exponentiation changes long plans. See the mixed-rate tests.
 export function forecast(plan: Schedule) {
@@ -108,7 +114,7 @@ export function forecast(plan: Schedule) {
   let logMiss = 0
   let attempts = 0
   for (const row of rows) {
-    logMiss += row.runs * Math.log1p(-row.rate / 100)
+    logMiss += logMissForRuns(row.rate, row.runs)
     attempts += row.runs
   }
   // KEEP: source counts stay per character. Scale only the finished weekly totals
