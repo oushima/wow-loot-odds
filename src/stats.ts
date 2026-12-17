@@ -1,4 +1,5 @@
 import type { Item } from './catalog'
+import type { CharacterPage } from './characters'
 import { describeLuck, measureLuck, type Luck } from './luck'
 import { count } from './odds'
 import { decodePlan, nameKey, type SavedPlan } from './plans'
@@ -70,5 +71,5 @@ export function overview(stats: Stats, selected: Record<Side, number>) {
 }
 
 export type Overview = ReturnType<typeof overview>
-export type StatsRequest = { side: Side, delta: 1 | -1 } | null
-export type StatsResponse = Overview | { error: true }
+export type StatsRequest = { side: Side, delta: 1 | -1 } | { page: number } | null
+export type StatsResponse = Overview | CharacterPage | { error: true }

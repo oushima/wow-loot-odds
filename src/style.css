@@ -486,6 +486,25 @@ input::placeholder { color: #bfb9ad; }
 .stat-link .luck-label { margin-top: 2px; }
 .stat-drop p { margin-top: 7px; padding: 10px 12px; background: #070604b0; }
 .farming-stats .muted { font-size: 15px; }
+.stat-sections { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.character-stats { display: grid; min-width: 0; gap: 10px; animation: reveal .15s ease-out; }
+.character-stats .paging { margin: 0; }
+.roster-winner { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 2px 6px; }
+.roster-winner div { grid-column: 1 / -1; }
+.roster-winner span { font-weight: 650; color: #b6ec85; }
+.character-scroll { min-width: 0; max-height: 43dvh; }
+.character-table { width: 100%; text-align: right; line-height: 1.2; }
+.character-table th, .character-table td { padding: 8px; }
+.character-table thead { color: var(--gold); background: #583a1f96; font-size: 15px; }
+.character-table th:first-child { text-align: left; }
+.character-table tbody { border-top: 1px solid #82776277; }
+.character-table button { display: flex; align-items: center; gap: 4px; width: 100%; min-height: 30px; text-align: left; }
+.character-table svg { width: 15px; color: var(--gold); flex: none; transition: transform .18s ease-out; }
+.character-table button[aria-expanded=true] svg { transform: rotate(90deg); }
+.character-row { cursor: pointer; color: var(--ivory); transition: background-color .15s; }
+.character-row:hover { background-color: #64431f75; }
+.character-row.leader { background-color: #354c1b66; color: #b6ec85; }
+.character-detail { font-size: 14px; color: var(--muted); text-align: left; background: #64431f44; animation: reveal .15s ease-out; }
 .winner { color: #b6ec85; font-size: 15px; margin-top: 5px; }
 .drop-actions { display: flex; border-top: 1px solid #82776233; }
 .drop-actions button { padding: 3px 10px; font-size: 15px; color: var(--gold); }
@@ -717,6 +736,11 @@ body:has(#app[data-starting], main.restoring)::before,
   .plan-bar { margin: -5px 0 4px -4px; }
 }
 @media (max-width: 550px) {
+  .character-table { font-size: 15px; }
+  .character-table th, .character-table td { padding: 6px 5px; }
+  .character-table thead { font-size: 14px; }
+  .character-table button { gap: 1px; min-height: 32px; }
+  .character-stats { gap: 8px; }
   .farming-stats { gap: 11px; }
   .stat-drop h3 { font-size: 16px; }
   .stat-link { padding: 11px 8px; gap: 8px; }
@@ -807,6 +831,12 @@ body:has(#app[data-starting], main.restoring)::before,
   .search-status { font-size: 13px; }
 }
 @media (max-width: 380px) {
+  .character-table { font-size: 14px; }
+  .character-table thead { font-size: 13px; }
+  .character-table th, .character-table td { padding-inline: 3px; }
+  .roster-winner { padding: 6px 8px; }
+  .roster-winner span, .character-stats .muted { font-size: 13px; }
+  .roster-winner strong { font-size: 16px; }
   .farming-stats { gap: 7px; }
   .farming-stats .stat-totals { padding-block: 6px; }
   .stat-link { margin-top: 5px; gap: 6px; font-size: 14px; padding: 8px; }

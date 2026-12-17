@@ -177,23 +177,22 @@ function submit() {
     }
     const plan = target.value
     if (!plan) return
-    if (action.value === 'rename') {
+    const operation = action.value
+    if (operation === 'rename') {
       const renamed = await renamePlan(plan, title.value)
       emit('changed', plan, renamed)
-      message.value = 'Plan renamed.'
-    } else if (action.value === 'reopen') {
+    } else if (operation === 'reopen') {
       await setObtained(plan)
-      list()
-      await refresh([], false)
-      message.value = 'Plan moved back to Active.'
-      return
-    } else if (action.value === 'remove') {
+    } else if (operation === 'remove') {
       await deletePlan(plan)
       emit('changed', plan)
-      message.value = 'Plan deleted.'
-    }
+    } else return
+    // KEEP: WebKit showed the deleted row alongside the success message
+    // while the list reloaded. See verifyPlans in tests/plans.mjs.
+    await refresh([], operation === 'reopen' ? false : completed.value)
     list()
-    await refresh()
+    message.value = operation === 'rename' ? 'Plan renamed.'
+      : operation === 'reopen' ? 'Plan moved back to Active.' : 'Plan deleted.'
   })
 }
 

@@ -609,10 +609,10 @@ try {
         await writeFile(file, await page.content())
         snapshots.push(file)
       })
-      await verifyStats(browser, url, async (page, width) => {
+      await verifyStats(browser, url, async (page, width, state = 'farming-stats') => {
         if (!server || engine !== chromium || width !== 1366) return
-        await page.screenshot({ path: output + '/readme.jpg', quality: 92, animations: 'disabled' })
-        const file = output + '/farming-stats.html'
+        if (state === 'characters') await page.screenshot({ path: output + '/readme.jpg', quality: 92, animations: 'disabled' })
+        const file = output + '/' + state + '.html'
         await writeFile(file, await page.content())
         snapshots.push(file)
       })

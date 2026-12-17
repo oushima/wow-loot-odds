@@ -117,6 +117,14 @@ The [luck comparison](#luck) ranks drops by actual attempts divided by expected 
 
 Drops rated **As expected** or **Check rates** still contribute to totals and averages. Neither can take a luck ranking. The overview reads completed plans in this browser, including imported plans on every page.
 
+## Character stats
+
+Open **My plans → Stats → Characters**. Each completed plan contributes its recorded kills across all weeks. The recipient gets one item and the winning attempt counts once. Characters with attempts and no items appear too. Matching names are grouped across plans, ignoring capitalization and surrounding spaces. Include the realm in the name to distinguish characters with the same name. Unnamed slots stay separate by plan.
+
+The luck multiplier divides items won by expected drops on eligible attempts. [Linearity of expectation](https://www.cs.cornell.edu/jeh/book%20July%202018.pdf#page=418) lets the calculator add the drop rates of individual rolls. For example, 20 attempts at 2% and 10 at 1% yield 0.5 expected items. One win gives **2×** expected. The highest multiplier among characters with rated wins leads the table. Tied leaders share the top spot. Small samples can produce large swings.
+
+For missing attempts on a single-character farm with one known character, the count goes to that character. With one source, the saved rate provides an estimate for those rolls. If the character is unclear, the gap appears as unassigned. Plans with missing rates, inconsistent totals or rate warnings count toward items and recorded attempts but are excluded from luck. Expand a name to see which totals the multiplier uses.
+
 ## Artwork
 
 World of Warcraft and its artwork belong to Blizzard Entertainment. The [Wrath 3.3.5 interface](https://github.com/s0h2x/WoTLK-3.3.5-UI-Source/tree/9b46c3a60af7d81d31ab39d6810cea2a33c49650/Interface) supplies the game logo, quest-log book and parchment, dragon and gryphon ornaments, dialog borders and controls. The stone tile comes from the [Classic UI](https://github.com/Gethe/wow-ui-textures/tree/classic/FrameGeneral). The background is a still of the [Dark Portal login scene](https://steamcommunity.com/sharedfiles/filedetails/?id=1723782545). This fan calculator is unaffiliated with Blizzard.

@@ -1,6 +1,8 @@
 <script setup lang="ts" vapor>
 import { onBeforeUnmount, onMounted, ref, shallowRef } from 'vue'
 import BaseIcon from './BaseIcon.vue'
+import CharacterStats from './CharacterStats.vue'
+import type { CharacterPage } from './characters'
 import { fallbackIcon, imageUrl } from './catalog'
 import { count, units } from './odds'
 import { database, nameKey, statsUpdates, type SavedPlan } from './plans'
@@ -9,6 +11,8 @@ import type { Overview, Side, StatsResponse } from './stats'
 const emit = defineEmits<{ history: [plan: SavedPlan], back: [] }>()
 const root = ref<HTMLElement>()
 const stats = shallowRef<Overview>()
+const characters = shallowRef<CharacterPage>()
+const byCharacter = ref(false)
 const failed = ref(false)
 const refreshing = ref(false)
 const sides = ['lucky', 'unlucky'] as const
@@ -27,6 +31,8 @@ function stop() {
 
 function refresh() {
   worker?.terminate()
+  if (byCharacter.value) stats.value = undefined
+  else characters.value = undefined
   failed.value = false
   refreshing.value = true
   const task = new Worker(new URL('./stats.worker.ts', import.meta.url), { type: 'module' })
@@ -35,12 +41,20 @@ function refresh() {
     if (worker !== task) return
     refreshing.value = false
     if ('error' in data) failed.value = true
+    else if ('rows' in data) characters.value = data
     else stats.value = data
   }
   task.onerror = task.onmessageerror = () => {
     if (worker === task) failed.value = true
   }
-  task.postMessage(null)
+  task.postMessage(byCharacter.value ? { page: characters.value?.page ?? 0 } : null)
+}
+
+function showRoster(show: boolean, page = 0) {
+  if (refreshing.value || !worker) return
+  byCharacter.value = show
+  refreshing.value = true
+  worker.postMessage(show ? { page } : null)
 }
 
 function cycle(side: Side, delta: 1 | -1) {
@@ -68,9 +82,17 @@ onBeforeUnmount(stop)
 
 <template>
   <div ref="root" class="farming-stats">
+    <div class="plan-sections stat-sections" role="group" aria-label="Farming stats view">
+      <button type="button" :aria-pressed="!byCharacter" :disabled="refreshing || failed" @click="showRoster(false)">Overview</button>
+      <button type="button" :aria-pressed="byCharacter" :disabled="refreshing || failed" @click="showRoster(true)">Characters</button>
+    </div>
     <template v-if="failed">
       <p class="error" role="alert">Could not read completed plans. Check this browser’s site storage.</p>
       <button type="button" class="game-button" @click="refresh">Try again</button>
+    </template>
+    <template v-else-if="byCharacter">
+      <CharacterStats v-if="characters" :data="characters" :busy="refreshing" @page="showRoster(true, $event)" />
+      <p v-else role="status">Counting character attempts</p>
     </template>
     <p v-else-if="!stats" role="status">Counting completed plans</p>
     <template v-else>
