@@ -9,6 +9,8 @@ export async function verifyAcquisition(browser, url, capture = async () => {}) 
   page.on('pageerror', e => errors.push(e.message))
   page.on('response', r => { if (r.status() >= 400) errors.push(r.status() + ' ' + r.url()) })
   page.on('request', r => { if (r.url().includes('nether.wowhead.com')) lookups.push(r.url()) })
+  await page.route('https://nether.wowhead.com/**', route =>
+    route.fulfill({ json: { tooltip: '' }, headers: { 'access-control-allow-origin': '*' } }))
   const click = name => page.getByRole('button', { name, exact: true }).click()
   const pick = async id => {
     await page.locator('#choose').tap()
@@ -99,7 +101,7 @@ export async function verifyAcquisition(browser, url, capture = async () => {}) 
     await page.getByLabel(/Drop rate for Gluth/).fill('4')
     await click('Apply')
     assert.match(await page.locator('.drop-allocation').innerText(), /custom rate/)
-    assert.deepEqual(lookups, [])
+    assert.deepEqual(lookups.filter(path => /\/(17182|17204|22423|22355)$/.test(path)), [])
     assert.deepEqual(errors, [])
     console.log(browser.browserType().name(), 'automatic component rates, share, save, history and multi-boss token passed')
   } finally { await page.close() }

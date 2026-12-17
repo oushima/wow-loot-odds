@@ -16,7 +16,9 @@ The [builder](../scripts/catalog.py) joins ItemSparse to Item. It uses ItemModif
 
 Run `npm run catalog` with Python 3 and curl to regenerate the compressed files in `src/data/`. To refresh, update the build numbers and listfile release in the script. Check changes to the counts, run `npm run check` and commit the updated source and generated `docs/` files.
 
-Search, source selection and probability calculations run locally in the browser. Icons load from Blizzard or Wowhead. When a saved estimate is missing, the calculator can request the public Wowhead tooltip for the drop. It sends only the drop’s item ID and game edition. An unknown rate stays blank.
+Search, source selection and probability calculations run locally in the browser. Icons load from Blizzard or Wowhead. Results with a usable estimate are selectable immediately. For other items on the current page, the picker may check public Wowhead tooltips using the drop’s item ID and game edition. Search text, character names and plans stay local. The picker reuses recent checks in the current tab.
+
+An item needs at least one source with a usable rate. **No drop rate available** keeps the item visible but disables selection. [Thunderfury](https://www.wowhead.com/classic/item=19019/thunderfury-blessed-blade-of-the-windseeker) requires two different bindings, so the finished weapon has no single drop rate. Its bindings can be tracked individually. A failed lookup offers **Retry rate check**. **Custom item** remains available for manual estimates, and existing plans and links keep their saved rates.
 
 ## Required drops
 

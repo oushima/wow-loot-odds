@@ -2,9 +2,9 @@
 
 [**Open the calculator**](https://oushima.github.io/wow-loot-odds/) · [Farm all three Blackwing Lair bosses](https://oushima.github.io/wow-loot-odds/?item=classic%3A19395&characters=2&weeks=4&kill=a-blackwing_lair-firemaw-n%3A10.69%3A1&kill=a-blackwing_lair-ebonroc-n%3A12.78%3A1&kill=a-blackwing_lair-flamegor-n%3A12.39%3A1)
 
-[![Sulfuras in Classic Era with the Eye of Sulfuras rate filled in for Ragnaros and a 48.90% chance over eight kills](reference/calculator-504f62af8a38.jpg)](https://oushima.github.io/wow-loot-odds/?item=classic%3A17182&rate=8.05&runs=1&weeks=4&characters=2&source=a-molten_core-ragnaros-n)
+[![Classic Era item search showing Thunderfury marked No drop rate available alongside selectable Sulfuras and its Eye](reference/calculator-adef94094c2d.jpg)](https://oushima.github.io/wow-loot-odds/?item=classic%3A17182&rate=8.05&runs=1&weeks=4&characters=2&source=a-molten_core-ragnaros-n)
 
-Search **204,636 item IDs** and choose your bosses. Available rates fill in automatically. In **Save plan → Choose characters**, tick your alts or **Select all** to update the count and weekly odds.
+Search **204,636 item IDs**. Items marked **No drop rate available** stay visible and cannot be selected. Choose an item with a rate, pick your bosses and use **Save plan → Choose characters** to set your weekly roster.
 
 Track kills in the weekly checklist and **Mark as obtained** when the item drops. In **My plans**, manage your [roster](reference/sources.md#character-roster), compare [character stats](reference/sources.md#character-stats) or **Export all** for a backup.
 

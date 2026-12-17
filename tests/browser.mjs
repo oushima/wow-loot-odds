@@ -12,6 +12,7 @@ import { verifyStats } from './stats.mjs'
 import { verifyRoster } from './roster.mjs'
 import { verifyMulti } from './multiselect.mjs'
 import { verifyAcquisition } from './acquisition.mjs'
+import { verifyRatePicker } from './rate-picker.mjs'
 import { preview } from 'vite'
 import checker from 'vnu-jar'
 
@@ -31,6 +32,8 @@ async function verify(browser, width, height) {
   p.setDefaultTimeout(15000)
   const errors = []
   const indexes = []
+  await p.route('https://nether.wowhead.com/**', route =>
+    route.fulfill({ json: { tooltip: '' }, headers: { 'access-control-allow-origin': '*' } }))
   p.on('request', request => {
     if (request.url().endsWith('.bin')) indexes.push(request.url())
   })
@@ -417,7 +420,7 @@ async function verifyCatalog(p, click, fits, html) {
   const base = 'https://nether.wowhead.com/'
   const headers = { 'access-control-allow-origin': '*' }
   await p.route(base + '**', async route => {
-    const tooltip = route.request().url().includes('19364') ? 'Drop Chance: 9.03%' : ''
+    const tooltip = route.request().url().includes('mop-classic/tooltip/item/19364') ? 'Drop Chance: 9.03%' : ''
     await route.fulfill({ json: { tooltip }, headers })
   })
   await p.click('#choose')
@@ -559,34 +562,45 @@ async function verifyCatalog(p, click, fits, html) {
   await p.click('#choose')
   await edition('Classic Era')
   await search.fill('Thunderfury')
-  await choice('19019').click()
-  await p.locator('.notice').filter({ hasText: 'No rate listed' }).waitFor()
-  assert.equal(await p.inputValue('#rate'), '')
+  await choice('19019').filter({ hasText: 'No drop rate available' }).waitFor()
+  await choice('17802').filter({ hasText: 'No drop rate available' }).waitFor()
+  assert.equal(await p.locator('.choices button:disabled').count(), 3)
+  await search.press('Enter')
+  assert.ok(await p.getByRole('dialog').isVisible())
+  assert.equal(await p.inputValue('#rate'), '9.03')
   await fits()
   await html('missing-rate')
-  await p.click('#choose')
   await edition('Burning Crusade Classic')
   await search.fill('32458')
   await choice('32458').waitFor()
   await edition('Titan Reforged')
   await search.fill('50818')
-  await choice('50818').click()
-  assert.equal(await p.inputValue('#rate'), '')
-  assert.equal(await p.locator('.edition').innerText(), 'Titan Reforged')
-  await p.click('#choose')
-  await search.fill('https://www.wowhead.com/item=19364')
+  await choice('50818').filter({ hasText: 'No drop rate available' }).waitFor()
+  assert.ok(await choice('50818').isDisabled())
+  await search.press('Enter')
+  assert.equal(await p.inputValue('#rate'), '9.03')
+  assert.equal(await p.locator('.edition').innerText(), 'Mists of Pandaria Classic')
   let release
   const hold = new Promise(resolve => { release = resolve })
   const request = p.waitForRequest(base + 'tooltip/item/19364')
+  let requests = 0
   await p.route(base + 'tooltip/item/19364', async route => {
+    requests++
     await hold
     await route.fulfill({ json: { tooltip: 'Drop Chance: 11.21%' }, headers })
   })
-  await choice('19364').click()
+  await search.fill('https://www.wowhead.com/item=19364')
   await request
-  await p.fill('#rate', '2.5')
+  await choice('19364').filter({ hasText: 'Checking rate' }).waitFor()
+  assert.ok(await choice('19364').isDisabled())
+  await search.press('Enter')
+  assert.ok(await p.getByRole('dialog').isVisible())
   release()
+  await choice('19364').click()
+  assert.equal(await p.inputValue('#rate'), '11.21')
+  await p.fill('#rate', '2.5')
   await p.waitForLoadState('networkidle')
+  assert.equal(requests, 1)
   await click('Calculate odds')
   assert.equal(await p.inputValue('#rate'), '2.5')
   await p.goto(url + '?item=49636&weeks=4&kill=j1651:1.45:1&kill=j1651.10-player-normal:1:1')
@@ -621,8 +635,8 @@ try {
       })
       const captureState = async (page, state) => {
         if (!server || engine !== chromium) return
-        if (state === 'sulfuras') {
-          await page.screenshot({ path: output + '/readme.jpg', quality: 92, fullPage: true, animations: 'disabled' })
+        if (state === 'rate-picker') {
+          await page.screenshot({ path: output + '/readme.jpg', quality: 92, animations: 'disabled' })
         }
         const file = output + '/' + state + '.html'
         await writeFile(file, await page.content())
@@ -631,6 +645,7 @@ try {
       rosterBackup = await verifyRoster(browser, url, rosterBackup, captureState)
       await verifyMulti(browser, url, captureState)
       await verifyAcquisition(browser, url, captureState)
+      await verifyRatePicker(browser, url, captureState)
       await verifyWeekly(browser, url, async (page, state) => {
         if (!server || engine !== chromium) return
         const file = output + '/' + state + '.html'

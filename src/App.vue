@@ -12,7 +12,8 @@ import { decodePlan, forgetLast, type LoadedPlan, type SavedPlan, type Snapshot 
 import { nextReset, weeklyTotal } from './weekly'
 import BaseIcon from './BaseIcon.vue'
 import ItemPicker from './ItemPicker.vue'
-import { editions, fallbackIcon, groups, imageUrl, itemKey, itemLink, lookupTooltip, preset, type Edition, type Item } from './catalog'
+import { editions, fallbackIcon, groups, imageUrl, itemKey, itemLink, preset, type Edition, type Item } from './catalog'
+import { lookupSources, ratedSource } from './rateCheck'
 import { historicalRate, matchSources, sourceLabel, sourcesFor, type Source } from './sources'
 import { requestPage } from './library'
 import { requiredDrop } from './acquisition'
@@ -84,7 +85,7 @@ const estimateLink = computed(() => label.value === 'AtlasLoot estimate' ? atlas
 // the result as a raid estimate. See the Gluth override in acquisition.mjs.
 const override = computed(() => multi.value ? selectedRows.value.some(row => row.custom)
   : source.value?.rate !== parseRate(draft.value.rate))
-const rateState = ref<'ready' | 'looking' | 'missing' | 'offline'>('ready')
+const rateState = ref<'ready' | 'looking' | 'missing'>('ready')
 const missing = computed(() => !draft.value.rate && rateState.value !== 'ready')
 let lookup: AbortController | undefined
 const loadingItem = ref(false)
@@ -95,7 +96,7 @@ if (shared && !known.value && shared.item !== 'custom') {
     const item = response?.items[0]
     if (item && draft.value.item === shared.item) {
       selected.value = item
-      const restored = resolveSources(item, true)
+      const restored = restoreSources(item)
       if (multi.value && !selectedRows.value.length) await restored
     }
     if (multi.value && !selectedRows.value.length) invalidSources.value = true
@@ -367,7 +368,9 @@ function chooseMultiple(entries: Kill[], characterCount: string) {
   dialog.value?.close()
 }
 
-function select(item: Item) {
+function select(item: Item, sources: Source[]) {
+  const preferred = ratedSource(sources)
+  if (item.id !== 'custom' && !preferred) return
   lookup?.abort()
   if (itemKey(item) !== draft.value.item) active.value = undefined
   if (multi.value) draft.value.runs = '1'
@@ -375,32 +378,25 @@ function select(item: Item) {
   invalidSources.value = false
   selected.value = item
   draft.value.item = itemKey(item)
+  choices.value = sources
+  applySource(preferred)
   dialog.value?.close()
   if (item.id === 'custom') {
-    choices.value = []
-    applySource()
     rateState.value = 'ready'
     document.querySelector<HTMLInputElement>('#rate')?.focus()
-    return
   }
-  resolveSources(item, false)
 }
 
-async function resolveSources(item: Item, restoring: boolean) {
-  function update(tooltip?: string | null) {
-    choices.value = sourcesFor(item, tooltip)
-    const preferred = choices.value.find(row => row.rate !== undefined) ?? choices.value[0]
-    if (restoring && multi.value) {
-      source.value = undefined
-    } else if (restoring) {
-      // A shared rate may be a deliberate override. Keep it even if the estimate changed.
-      source.value = sourceKey ? choices.value.find(row => row.key === sourceKey)
-        : choices.value.length === 1 ? preferred : undefined
-    } else applySource(preferred)
+async function restoreSources(item: Item) {
+  function update(rows: Source[]) {
+    choices.value = rows
+    // A shared rate may be a deliberate override. Keep it even if the estimate changed.
+    source.value = multi.value ? undefined : sourceKey ? rows.find(row => row.key === sourceKey)
+      : rows.length === 1 ? rows[0] : undefined
   }
-  update()
-  if (restoring && multi.value && selectedRows.value.length) return
-  if (choices.value.some(row => row.rate !== undefined) || item.edition === 'titan' || historicalRate(item)) return
+  update(sourcesFor(item))
+  if (multi.value && selectedRows.value.length) return
+  if (ratedSource(choices.value) || item.edition === 'titan' || historicalRate(item)) return
   // KEEP: an old tooltip must never overwrite a new selection or typed rate. See browser tests.
   const controller = new AbortController()
   lookup = controller
@@ -408,12 +404,12 @@ async function resolveSources(item: Item, restoring: boolean) {
   // source on reload. See the delayed tooltip check in verifyPlanSafety.
   rateState.value = 'looking'
   try {
-    const html = await lookupTooltip(dropItem.value, AbortSignal.any([controller.signal, AbortSignal.timeout(6000)]))
+    const rows = await lookupSources(item, controller.signal)
     if (controller.signal.aborted) return
-    update(html)
-    if (restoring) rateState.value = 'ready'
+    update(rows)
+    rateState.value = 'ready'
   } catch {
-    if (!controller.signal.aborted) rateState.value = restoring ? 'ready' : 'offline'
+    if (!controller.signal.aborted) rateState.value = 'ready'
   }
 }
 </script>
@@ -490,7 +486,7 @@ async function resolveSources(item: Item, restoring: boolean) {
           </div>
           <button v-if="override && source?.rate !== undefined" type="button" class="restore-rate" @click="applySource(source)">Use {{ source.rate }}% estimate</button>
           <p v-if="missing && historicalRate(selected)" class="notice" role="status">Blizzard reduced this rate after Wrath. Enter a current estimate.</p>
-          <p v-else-if="missing" class="notice" role="status">{{ rateState === 'looking' ? 'Looking up this item.' : rateState === 'offline' ? 'Lookup unavailable. Try again or use a personal rate.' : 'No rate listed for this source and game version.' }}</p>
+          <p v-else-if="missing" class="notice" role="status">{{ rateState === 'looking' ? 'Looking up this item.' : 'No rate listed for this source and game version.' }}</p>
           <p id="rate-error" v-show="!missing && parseRate(draft.rate) === null" class="error" role="alert">Use 0 to 100, with up to 6 decimal places.</p>
         </div>
         <div class="farm-counts">
@@ -634,7 +630,7 @@ async function resolveSources(item: Item, restoring: boolean) {
         <p>With a fixed chance per eligible run, every roll is independent. A 1% drop has a 63.40% chance across 100 runs. After 100 misses, the next run still has a 1% chance.</p>
         <p>For a rate expressed as a fraction, the chance of at least one drop is <b>1 − (1 − rate)<sup>runs</sup></b>. For one source, milestones show the first run and week that reach that chance.</p>
         <h3>When should I use a custom rate?</h3>
-        <p>Rates fill automatically when a source has an estimate. For Sulfuras and Classic Era Tier 3 armor, the calculator tracks the required raid drop. Crafting and quest requirements still apply. The lookup sends only the drop’s item ID and game edition. Community estimates can vary by difficulty. Adjust the rate for loot competition if needed.</p>
+        <p>Search keeps items without a verified rate visible but unavailable. Choose Custom item to use your own rate. For Sulfuras and Classic Era Tier 3 armor, the calculator tracks the required raid drop. Crafting and quest requirements still apply. Wowhead checks use the drop’s item ID and game edition. Community estimates can vary by difficulty. Adjust the rate for loot competition if needed.</p>
         <p>Changing odds like <a href="https://us.forums.blizzard.com/en/wow/t/the-x-45-heartbreaker-chance-to-drop/2055599/78">first-attempt boosts</a>, bad luck protection and <a href="https://us.forums.blizzard.com/en/wow/t/bonus-roll-bug-fix/2296109/">changing loot pools</a> fall outside this model.</p>
       </div>
       <div v-else class="sharing">
