@@ -3,6 +3,7 @@ import { computed, onMounted, ref, shallowRef } from 'vue'
 import BaseIcon from './BaseIcon.vue'
 import LuckComparison from './LuckComparison.vue'
 import { fallbackIcon, imageUrl } from './catalog'
+import { trackedDrop } from './acquisition'
 import { totals } from './history'
 import { obtainedDate, outcomeStats } from './obtained'
 import { count, units, weeklyPercent } from './odds'
@@ -54,6 +55,7 @@ onMounted(() => load(0))
         <div class="min-w-0">
           <h3>{{ data.saved.name }}</h3>
           <span class="muted" v-if="data.saved.item.name !== data.saved.name">{{ data.saved.item.name }}</span>
+          <span class="muted block" v-if="trackedDrop(data.saved.item)">{{ trackedDrop(data.saved.item) }}</span>
         </div>
       </div>
       <div v-if="drop" class="drop-record">

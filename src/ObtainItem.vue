@@ -1,6 +1,7 @@
 <script setup lang="ts" vapor>
 import { computed, onMounted, ref, shallowRef } from 'vue'
 import { fallbackIcon, imageUrl } from './catalog'
+import { trackedDrop } from './acquisition'
 import { units } from './odds'
 import { attemptInput, defaults, matchesRecipient } from './obtained'
 import { PlanError, readForDrop, setObtained, storageError, type LoadedPlan, type SavedPlan } from './plans'
@@ -133,6 +134,7 @@ async function submit() {
       <div class="min-w-0">
         <h3>{{ saved.item.name }}</h3>
         <span class="muted" v-if="saved.item.name !== saved.name">{{ saved.name }}</span>
+        <span class="muted block" v-if="trackedDrop(saved.item)">{{ trackedDrop(saved.item) }}</span>
       </div>
     </div>
     <template v-if="plan">

@@ -5,6 +5,7 @@ import ItemFilter from './ItemFilter.vue'
 import CharacterRoster from './CharacterRoster.vue'
 import { canLink, classColors, classIcon, fullName, type Profile } from './roster'
 import { fallbackIcon, imageUrl } from './catalog'
+import { trackedDrop } from './acquisition'
 import { count, units } from './odds'
 import { editChecklist, PlanError, readChecklist, storageError, type LoadedPlan, type SavedPlan } from './plans'
 import { sourceLabel } from './sources'
@@ -143,6 +144,7 @@ onMounted(async () => {
         <div class="min-w-0 flex-1">
           <h3>{{ plan.saved.name }}</h3>
           <span class="muted" v-if="plan.saved.item.name !== plan.saved.name">{{ plan.saved.item.name }}</span>
+          <span class="muted block" v-if="trackedDrop(plan.saved.item)">{{ trackedDrop(plan.saved.item) }}</span>
         </div>
         <div class="weekly-tally" :class="{ complete: summary.done === summary.total }">
           <strong>{{ count(summary.done) }} / {{ count(summary.total) }}</strong>

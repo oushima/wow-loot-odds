@@ -11,6 +11,7 @@ import { verifyObtained } from './obtained.mjs'
 import { verifyStats } from './stats.mjs'
 import { verifyRoster } from './roster.mjs'
 import { verifyMulti } from './multiselect.mjs'
+import { verifyAcquisition } from './acquisition.mjs'
 import { preview } from 'vite'
 import checker from 'vnu-jar'
 
@@ -618,17 +619,18 @@ try {
         await writeFile(file, await page.content())
         snapshots.push(file)
       })
-      const captureRoster = async (page, state) => {
+      const captureState = async (page, state) => {
         if (!server || engine !== chromium) return
-        if (state === 'lineup-desktop') {
-          await page.screenshot({ path: output + '/readme.jpg', quality: 92, animations: 'disabled' })
+        if (state === 'sulfuras') {
+          await page.screenshot({ path: output + '/readme.jpg', quality: 92, fullPage: true, animations: 'disabled' })
         }
         const file = output + '/' + state + '.html'
         await writeFile(file, await page.content())
         snapshots.push(file)
       }
-      rosterBackup = await verifyRoster(browser, url, rosterBackup, captureRoster)
-      await verifyMulti(browser, url, captureRoster)
+      rosterBackup = await verifyRoster(browser, url, rosterBackup, captureState)
+      await verifyMulti(browser, url, captureState)
+      await verifyAcquisition(browser, url, captureState)
       await verifyWeekly(browser, url, async (page, state) => {
         if (!server || engine !== chromium) return
         const file = output + '/' + state + '.html'

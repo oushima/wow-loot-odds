@@ -2,15 +2,15 @@
 
 [**Open the calculator**](https://oushima.github.io/wow-loot-odds/) · [Farm all three Blackwing Lair bosses](https://oushima.github.io/wow-loot-odds/?item=classic%3A19395&characters=2&weeks=4&kill=a-blackwing_lair-firemaw-n%3A10.69%3A1&kill=a-blackwing_lair-ebonroc-n%3A12.78%3A1&kill=a-blackwing_lair-flamegor-n%3A12.39%3A1)
 
-[![Two Moonleaf characters selected for six weekly boss kills with a 53.43% drop chance](reference/calculator-c72df515f66d.jpg)](https://oushima.github.io/wow-loot-odds/)
+[![Sulfuras in Classic Era with the Eye of Sulfuras rate filled in for Ragnaros and a 48.90% chance over eight kills](reference/calculator-504f62af8a38.jpg)](https://oushima.github.io/wow-loot-odds/?item=classic%3A17182&rate=8.05&runs=1&weeks=4&characters=2&source=a-molten_core-ragnaros-n)
 
-Search **204,636 item IDs** and choose your bosses. In **Save plan → Choose characters**, tick your alts or **Select all**. The count and weekly odds update as you go. Pick **Use selected**, then **Save** or **Update plan**.
+Search **204,636 item IDs** and choose your bosses. Available rates fill in automatically. In **Save plan → Choose characters**, tick your alts or **Select all** to update the count and weekly odds.
 
 Track kills in the weekly checklist and **Mark as obtained** when the item drops. In **My plans**, manage your [roster](reference/sources.md#character-roster), compare [character stats](reference/sources.md#character-stats) or **Export all** for a backup.
 
 ### What the odds mean
 
-Kill three Blackwing Lair bosses on two characters for **six rolls** in total. The example rates give a **53.43%** chance of at least one Rejuvenating Gem that week. Only eligible rolls count. Past misses leave the next kill’s rate unchanged. [Rates and lockouts](reference/sources.md).
+Ragnaros drops the [Eye of Sulfuras](reference/sources.md#required-drops). At an estimated **8.05%** per kill, eight eligible kills give the raid a **48.90%** chance to see at least one Eye. Combine it with a Sulfuron Hammer to craft the weapon. [Rates and lockouts](reference/sources.md).
 
 ### Run locally
 

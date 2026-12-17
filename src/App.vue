@@ -15,6 +15,7 @@ import ItemPicker from './ItemPicker.vue'
 import { editions, fallbackIcon, groups, imageUrl, itemKey, itemLink, lookupTooltip, preset, type Edition, type Item } from './catalog'
 import { historicalRate, matchSources, sourceLabel, sourcesFor, type Source } from './sources'
 import { requestPage } from './library'
+import { requiredDrop } from './acquisition'
 import FarmChart from './FarmChart.vue'
 import QuantityField from './QuantityField.vue'
 import SourcePicker from './SourcePicker.vue'
@@ -58,6 +59,8 @@ function initialItem(key: string): Item {
   }
 }
 const selected = ref(remembered?.saved.item ?? initialItem(draft.value.item))
+const component = computed(() => requiredDrop(selected.value))
+const dropItem = computed(() => ({ edition: selected.value.edition, id: component.value?.id ?? selected.value.id }))
 const known = computed(() => preset(selected.value))
 const sourceKey = new URLSearchParams(location.search).get('source')
 const choices = ref<Source[]>(remembered?.saved.choices ?? sourcesFor(selected.value))
@@ -65,7 +68,9 @@ const source = ref<Source | undefined>(remembered ? remembered.source
   : choices.value.find(row => row.key === sourceKey) ?? choices.value[0])
 const selectedRows = computed(() => {
   const sources = matchSources(choices.value, kills.value.map(row => row.key), selected.value.edition)
-  return sources?.map((row, i) => ({ ...row, count: kills.value[i].runs, rate: kills.value[i].rate })) ?? []
+  return sources?.map((row, i) => ({
+    ...row, count: kills.value[i].runs, rate: kills.value[i].rate, custom: row.rate !== kills.value[i].rate,
+  })) ?? []
 })
 const label = computed(() => {
   const row = source.value
@@ -74,7 +79,11 @@ const label = computed(() => {
   return row.credit === 'AtlasLoot' ? 'AtlasLoot estimate' : 'Wowhead estimate'
 })
 const atlasUrl = 'https://github.com/Sukecz/AtlasLoot-Revival#drop-rates'
-const estimateLink = computed(() => label.value === 'AtlasLoot estimate' ? atlasUrl : itemLink(selected.value))
+const estimateLink = computed(() => label.value === 'AtlasLoot estimate' ? atlasUrl : itemLink(dropItem.value))
+// KEEP: a mixed route has no single source. Check each boss before labeling
+// the result as a raid estimate. See the Gluth override in acquisition.mjs.
+const override = computed(() => multi.value ? selectedRows.value.some(row => row.custom)
+  : source.value?.rate !== parseRate(draft.value.rate))
 const rateState = ref<'ready' | 'looking' | 'missing' | 'offline'>('ready')
 const missing = computed(() => !draft.value.rate && rateState.value !== 'ready')
 let lookup: AbortController | undefined
@@ -399,7 +408,7 @@ async function resolveSources(item: Item, restoring: boolean) {
   // source on reload. See the delayed tooltip check in verifyPlanSafety.
   rateState.value = 'looking'
   try {
-    const html = await lookupTooltip(item, AbortSignal.any([controller.signal, AbortSignal.timeout(6000)]))
+    const html = await lookupTooltip(dropItem.value, AbortSignal.any([controller.signal, AbortSignal.timeout(6000)]))
     if (controller.signal.aborted) return
     update(html)
     if (restoring) rateState.value = 'ready'
@@ -441,11 +450,17 @@ async function resolveSources(item: Item, restoring: boolean) {
         </div>
         <div v-if="selected.id !== 'custom'" class="origin">
           <div class="field-label flex items-center justify-between">
-            <span>{{ multi ? 'Drop sources' : 'Drop source' }}</span>
+            <span>{{ component ? 'Required drop' : multi ? 'Drop sources' : 'Drop source' }}</span>
             <button type="button" class="choose-source" aria-haspopup="dialog" aria-label="Choose drop sources" :disabled="rateState === 'looking'"
               v-if="choices.length > 1 || (choices.length && !source)" @click="show('sources')">
               {{ multi ? 'Edit (' + kills.length + ')' : 'Choose (' + choices.length + ')' }}<BaseIcon name="down" />
             </button>
+          </div>
+          <div v-if="component" class="component-drop">
+            <a class="inline-flex items-center gap-1" :href="itemLink(dropItem)" target="_blank" rel="noopener noreferrer">
+              {{ component.name }}<BaseIcon name="external" />
+            </a>
+            <p>{{ component.instruction }}</p>
           </div>
           <div v-if="multi && selectedRows.length" class="selected-sources">
             <div v-for="row in selectedRows" :key="row.key">
@@ -461,8 +476,8 @@ async function resolveSources(item: Item, restoring: boolean) {
             : choices.length ? 'Choose the encounter for this plan.' : 'No boss source listed.' }}</span>
         </div>
         <div v-if="!multi">
-          <div class="field-label flex items-center justify-between">
-            <label for="rate">Drop rate per run</label>
+          <div class="field-label flex flex-wrap items-center justify-between gap-1">
+            <label for="rate">{{ component ? 'Rate per kill' : 'Drop rate per run' }}</label>
             <a v-if="selected.id !== 'custom' && estimateLink" class="source inline-flex items-center" :href="estimateLink"
               target="_blank" rel="noopener noreferrer">
               {{ label }}<BaseIcon name="external" />
@@ -473,8 +488,9 @@ async function resolveSources(item: Item, restoring: boolean) {
               :aria-invalid="!missing && parseRate(draft.rate) === null" aria-describedby="rate-error">
             <span>%</span>
           </div>
+          <button v-if="override && source?.rate !== undefined" type="button" class="restore-rate" @click="applySource(source)">Use {{ source.rate }}% estimate</button>
           <p v-if="missing && historicalRate(selected)" class="notice" role="status">Blizzard reduced this rate after Wrath. Enter a current estimate.</p>
-          <p v-else-if="missing" class="notice" role="status">{{ rateState === 'looking' ? 'Looking up this item.' : rateState === 'offline' ? 'Lookup unavailable. Enter a rate.' : 'No rate listed. Enter your chance per eligible run.' }}</p>
+          <p v-else-if="missing" class="notice" role="status">{{ rateState === 'looking' ? 'Looking up this item.' : rateState === 'offline' ? 'Lookup unavailable. Try again or use a personal rate.' : 'No rate listed for this source and game version.' }}</p>
           <p id="rate-error" v-show="!missing && parseRate(draft.rate) === null" class="error" role="alert">Use 0 to 100, with up to 6 decimal places.</p>
         </div>
         <div class="farm-counts">
@@ -531,7 +547,8 @@ async function resolveSources(item: Item, restoring: boolean) {
         <img class="parchment" src="./art/paper.webp" alt="">
         <div class="summary" :inert="pending">
           <div aria-live="polite" aria-atomic="true">
-            <h2>Chance of at least one drop</h2>
+            <h2>{{ component ? 'Chance of a drop' : 'Chance of at least one drop' }}</h2>
+            <p v-if="component" class="drop-name">{{ component.name }}</p>
             <div class="chance">
               {{ weeklyPercent(odds.logMiss, odds.weeks) }}
             </div>
@@ -540,6 +557,7 @@ async function resolveSources(item: Item, restoring: boolean) {
               <strong>{{ weeklyPercent(odds.logMiss, 1) }} per week</strong>
               <span>{{ weeklyPercent(odds.logMiss, odds.weeks, true) }} no drop in {{ units(odds.weeks, 'week') }}</span>
             </p>
+            <p v-if="component" class="drop-allocation">{{ override ? 'Includes your custom rate.' : 'Raid drop chance. Loot allocation is separate.' }}</p>
           </div>
         </div>
         <div class="divider"></div>
@@ -557,7 +575,7 @@ async function resolveSources(item: Item, restoring: boolean) {
         <div v-if="pending" class="pending grid place-content-center text-center" role="status">
           <h2>{{ selected.name }}</h2>
           <p v-if="invalidSources">This link contains unavailable or conflicting sources. Choose your sources again or reset the plan.</p>
-          <p v-else>{{ missing ? (rateState === 'looking' ? 'Looking up the drop rate.' : 'Enter a drop rate to calculate your odds.') : current ? 'Calculate to update your odds.' : 'Check your inputs to see your odds.' }}</p>
+          <p v-else>{{ missing ? (rateState === 'looking' ? 'Looking up the drop rate.' : 'No verified rate available. Check the item source or use a personal rate.') : current ? 'Calculate to update your odds.' : 'Check your inputs to see your odds.' }}</p>
         </div>
       </section>
     </div>
@@ -616,7 +634,7 @@ async function resolveSources(item: Item, restoring: boolean) {
         <p>With a fixed chance per eligible run, every roll is independent. A 1% drop has a 63.40% chance across 100 runs. After 100 misses, the next run still has a 1% chance.</p>
         <p>For a rate expressed as a fraction, the chance of at least one drop is <b>1 − (1 − rate)<sup>runs</sup></b>. For one source, milestones show the first run and week that reach that chance.</p>
         <h3>When should I use a custom rate?</h3>
-        <p>Item names come from game data. Some items are unavailable or come from vendors, quests or crafting. Wowhead percentages are community estimates and can vary by difficulty. Only the selected item ID and game edition are used for rate lookup. Use your personal chance of receiving the item. Adjust for group competition or an event with a known fixed bonus.</p>
+        <p>Rates fill automatically when a source has an estimate. For Sulfuras and Classic Era Tier 3 armor, the calculator tracks the required raid drop. Crafting and quest requirements still apply. The lookup sends only the drop’s item ID and game edition. Community estimates can vary by difficulty. Adjust the rate for loot competition if needed.</p>
         <p>Changing odds like <a href="https://us.forums.blizzard.com/en/wow/t/the-x-45-heartbreaker-chance-to-drop/2055599/78">first-attempt boosts</a>, bad luck protection and <a href="https://us.forums.blizzard.com/en/wow/t/bonus-roll-bug-fix/2296109/">changing loot pools</a> fall outside this model.</p>
       </div>
       <div v-else class="sharing">

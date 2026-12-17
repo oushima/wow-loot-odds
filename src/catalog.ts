@@ -37,7 +37,7 @@ export function itemKey(item: Item) {
   return item.edition === 'retail' ? item.id : item.edition + ':' + item.id
 }
 
-export function itemLink(item: Item) {
+export function itemLink(item: Pick<Item, 'edition' | 'id'>) {
   const path = paths[item.edition]
   return path === null ? '' : 'https://www.wowhead.com/' + path + 'item=' + item.id
 }
@@ -80,7 +80,7 @@ export function estimate(tooltip: string) {
   return value && value < 100 ? value : null
 }
 
-export async function lookupTooltip(item: Item, signal: AbortSignal) {
+export async function lookupTooltip(item: Pick<Item, 'edition' | 'id'>, signal: AbortSignal) {
   const path = paths[item.edition]
   if (path === null) return null
   const response = await fetch('https://nether.wowhead.com/' + path + 'tooltip/item/' + item.id, {

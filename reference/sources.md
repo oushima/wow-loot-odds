@@ -16,7 +16,15 @@ The [builder](../scripts/catalog.py) joins ItemSparse to Item. It uses ItemModif
 
 Run `npm run catalog` with Python 3 and curl to regenerate the compressed files in `src/data/`. To refresh, update the build numbers and listfile release in the script. Check changes to the counts, run `npm run check` and commit the updated source and generated `docs/` files.
 
-Search, source selection and probability calculations run locally in the browser. Icons load from Blizzard or Wowhead. If the selected item has no saved estimate, the calculator can request its edition’s public Wowhead tooltip. It sends the item ID and edition without the farm plan. An unknown rate stays blank.
+Search, source selection and probability calculations run locally in the browser. Icons load from Blizzard or Wowhead. When a saved estimate is missing, the calculator can request the public Wowhead tooltip for the drop. It sends only the drop’s item ID and game edition. An unknown rate stays blank.
+
+## Required drops
+
+Select [Sulfuras, Hand of Ragnaros](https://www.wowhead.com/classic/guide/sulfuras-hand-of-ragnaros) to track the Eye of Sulfuras from Ragnaros in 40-player Molten Core. Combine the Eye with a Sulfuron Hammer to craft the weapon. The calculator uses the same estimate whether you select the weapon or the Eye. The original target stays in the saved plan and share link.
+
+The Classic Era estimate of **8.05%** comes from the [AtlasLoot Revival entry for item 17204](https://github.com/Sukecz/AtlasLoot-Revival/blob/00c2033de9176ebb72e3978f9494cae027a75289/AtlasLootRevival/Data/Loot.lua#L2838). The other supported editions use separate Wowhead tooltip snapshots checked on 17 December 2026 for [Burning Crusade Classic](https://www.wowhead.com/tbc/item=17204/eye-of-sulfuras) (6.67%), [Mists Classic](https://www.wowhead.com/mop-classic/item=17204/eye-of-sulfuras) (3.15%) and [Retail](https://www.wowhead.com/item=17204/eye-of-sulfuras) (3.70%). These community estimates can differ across samples. They describe the raid seeing the Eye. You can enter a personal rate to account for loot allocation.
+
+The [Classic Era Tier 3 armor quests](https://www.wowhead.com/classic/guide/naxxramas-tier-3-armor-set-wow-classic) require a [Desecrated token](https://warcraft.wiki.gg/wiki/Tier_3_armor_tokens), scraps and crafting materials. For all 72 armor pieces, the calculator uses the token’s Naxxramas bosses and their individual rates. The nine rings use their own direct drops. These odds cover the required drop only. Items requiring multiple different random drops are never assigned the chance of just one of them.
 
 ## Encounter data
 

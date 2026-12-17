@@ -3,6 +3,7 @@ import { computed, ref } from 'vue'
 import { forecast, parseCount, parseRate, units, weeklyPercent, type Kill } from './odds'
 import { conflicts, sourceLabel, type Source } from './sources'
 import { editions, type Item } from './catalog'
+import { trackedDrop } from './acquisition'
 import QuantityField from './QuantityField.vue'
 
 const props = defineProps<{
@@ -88,6 +89,7 @@ function apply() {
 <template>
   <form class="source-picker" @submit.prevent="apply">
     <div class="picker-title">{{ item.name }} <span class="muted">({{ editions[item.edition] }})</span></div>
+    <p v-if="trackedDrop(item)" class="muted">{{ trackedDrop(item) }}</p>
     <QuantityField id="source-characters" label="Characters per week" v-model="characterInput" />
     <div class="source-actions flex items-center justify-between gap-2">
       <span>{{ chosen.length }} selected</span>

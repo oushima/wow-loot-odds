@@ -142,6 +142,13 @@ main.frame { padding: 0 15px 17px; }
 .quantity .error { grid-column: 1 / -1; }
 .origin { font-size: 16px; }
 .origin .field-label { margin-bottom: 5px; }
+.component-drop { margin-bottom: 7px; color: var(--muted); font-size: 15px; line-height: 1.25; }
+.component-drop a { color: #ffad52; font-size: 17px; font-weight: 700; }
+.component-drop svg { width: 14px; height: 14px; }
+.restore-rate { margin-top: 6px; color: var(--gold); font-size: 15px; }
+.restore-rate:hover, .component-drop a:hover { color: var(--ivory); }
+.drop-name { color: #772409; font-weight: 700; font-size: 19px; }
+.drop-allocation { margin-top: 5px; font-size: 15px; }
 .choose-source {
   display: flex; align-items: center; gap: 2px; padding: 5px 0; margin: -5px 0;
   font: 600 16px/1 var(--body); color: var(--ivory);

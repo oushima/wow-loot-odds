@@ -1,6 +1,7 @@
 <script setup lang="ts" vapor>
 import { computed, nextTick, onMounted, ref, shallowRef } from 'vue'
 import { editions, fallbackIcon, imageUrl } from './catalog'
+import { trackedDrop } from './acquisition'
 import { scheduleFromLink, units } from './odds'
 import { fullName, type Profile } from './roster'
 import CharacterRoster from './CharacterRoster.vue'
@@ -269,6 +270,7 @@ onMounted(() => {
             <span class="min-w-0">
               <strong class="block">{{ record.saved.name }}</strong>
               <span class="muted block">{{ record.saved.item.name === record.saved.name ? editions[record.saved.item.edition] : record.saved.item.name + ' (' + editions[record.saved.item.edition] + ')' }}</span>
+              <span class="muted block" v-if="trackedDrop(record.saved.item)">{{ trackedDrop(record.saved.item) }}</span>
               <template v-if="record.saved.obtained">
                 <span class="winner block">{{ record.saved.obtained.character }} · {{ record.saved.obtained.boss }}</span>
                 <span class="muted block">{{ obtainedDate(record.saved.obtained.at) }}</span>

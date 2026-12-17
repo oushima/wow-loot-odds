@@ -1,4 +1,5 @@
 import { normalize, pageSize, type Query, type SearchResult } from './catalog'
+import { dropEncounters } from './acquisition'
 import type { Encounter } from './sources'
 
 // Only the current edition is kept in the worker. Only visible items cross to Vue.
@@ -47,7 +48,7 @@ export function createIndex(text: string, loot: Record<string, Encounter[]> = {}
     const start = page * pageSize
     for (let i = start; i < Math.min(total, start + pageSize); i++) {
       const [id, quality, group, icon, name] = lines[matches ? matches[i] : i].split('\t')
-      items.push({ id, name, edition, group, icon, quality: Number(quality), encounters: loot[id] })
+      items.push({ id, name, edition, group, icon, quality: Number(quality), encounters: dropEncounters(edition, id, loot) })
     }
     return { items, total }
   }
